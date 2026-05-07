@@ -48,17 +48,17 @@ CLI (--mode full)
 
 | Page | Contents |
 |---|---|
-| [Architecture](Architecture) | Layer diagram, module map, full data-flow, lib vs bin design |
-| [PEV Loop](PEV-Loop) | Plan → Execute → Verify phases, types, retry logic, tests |
-| [Smart Order Routing](Smart-Order-Routing) | Cost metric, concurrent venue comparison, production upgrade |
-| [On-Chain Execution](On-Chain-Execution) | SignerContext isolation, Jupiter dry-run, security boundary |
-| [AVM and Reactor](AVM-and-Reactor) | JIT benchmark, Reactor GUI audit log |
-| [Configuration](Configuration) | Environment variables, CLI flags, tooling files |
-| [API Reference](API-Reference) | All public types, functions, and constants |
-| [Build and Test](Build-and-Test) | Prerequisites, build profiles, full test inventory |
-| [Examples](Examples) | Four standalone runnable examples |
-| [Bug Fixes and Build History](Bug-Fixes-and-Build-History) | All 18 fixes with root causes and diffs |
-| [Development Guide](Development-Guide) | Extending stubs, production checklist, code style |
+| [Architecture](./Architecture.md) | Layer diagram, module map, full data-flow, lib vs bin design |
+| [PEV Loop](./PEV-Loop.md) | Plan → Execute → Verify phases, types, retry logic, tests |
+| [Smart Order Routing](./Smart-Order-Routing.md) | Cost metric, concurrent venue comparison, production upgrade |
+| [On-Chain Execution](./On-Chain-Execution.md) | SignerContext isolation, Jupiter dry-run, security boundary |
+| [AVM and Reactor](./AVM-and-Reactor.md) | JIT benchmark, Reactor GUI audit log |
+| [Configuration](./Configuration.md) | Environment variables, CLI flags, tooling files |
+| [API Reference](./API-Reference.md) | All public types, functions, and constants |
+| [Build and Test](./Build-and-Test.md) | Prerequisites, build profiles, full test inventory |
+| [Examples](./Examples.md) | Four standalone runnable examples |
+| [Bug Fixes and Build History](./Bug-Fixes-and-Build-History.md) | All 18 fixes with root causes and diffs |
+| [Development Guide](./Development-Guide.md) | Extending stubs, production checklist, code style |
 
 ---
 
