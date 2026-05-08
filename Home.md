@@ -1,14 +1,14 @@
-# polar-bear-rig-hft — Project Wiki
+# polar-bear-rig-hft - Project Wiki
 
 > **Polar Bear Systems** · Technology Lead: Murtaza Ali Imtiaz · July 2019 – present
-> Proprietary software — see [LICENSE](https://github.com/murtazaai/polar-bear-rig-hft/blob/main/LICENSE)
+> Proprietary software - see [LICENSE](https://github.com/murtazaai/polar-bear-rig-hft/blob/main/LICENSE)
 
 ---
 
 ## What is this project?
 
 `polar-bear-rig-hft` is a production-grade **Rust HFT agent framework** built on
-[Rig (ARC)](https://rig.rs) — the high-performance Rust-native alternative to Python LLM
+[Rig (ARC)](https://rig.rs) - the high-performance Rust-native alternative to Python LLM
 frameworks. It combines LLM-driven agentic pipelines with on-chain DeFi execution on Solana,
 enabling **statefully supervised, multi-step agent workflows** with full **PEV loop governance**
 across the Agentic Web.
@@ -70,7 +70,7 @@ cd polar-bear-rig-hft
 cp .env.example .env        # set ANTHROPIC_API_KEY=sk-ant-...
 cargo build --release
 cargo run --release -- --mode full --pair SOL/USDC --amount 1.0
-cargo test                  # all deterministic tests — no API key needed
+cargo test                  # all deterministic tests - no API key needed
 ```
 
 ---

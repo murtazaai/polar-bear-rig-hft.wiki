@@ -12,7 +12,6 @@ polar-bear-rig-hft/
 ├── Cargo.toml              Rust 2024; MSRV 1.85.0; all deps; [lints] table
 ├── rustfmt.toml            100-col, 2024 edition, crate-level import grouping
 ├── .clippy.toml            MSRV 1.85.0, cognitive-complexity 30
-├── .github/workflows/ci.yml  fmt → clippy → build → test → docs → MSRV
 ├── .env.example            ANTHROPIC_API_KEY, SOLANA_RPC_URL, DRY_RUN
 │
 ├── src/
@@ -30,16 +29,16 @@ polar-bear-rig-hft/
 │   ├── sor/
 │   │   ├── mod.rs          pub use router::best_route
 │   │   ├── router.rs       concurrent queries; cost-adjusted ranking; Route struct
-│   │   ├── raydium.rs      stub — Raydium CLMM SDK adapter
-│   │   ├── orca.rs         stub — Orca Whirlpool adapter
-│   │   └── serum.rs        stub — OpenBook CLOB adapter
+│   │   ├── raydium.rs      stub - Raydium CLMM SDK adapter
+│   │   ├── orca.rs         stub - Orca Whirlpool adapter
+│   │   └── serum.rs        stub - OpenBook CLOB adapter
 │   │
 │   ├── onchain/
 │   │   ├── mod.rs          execute_swap(), demo_signer()
 │   │   ├── signer.rs       LocalSolanaSigner; with_signer(); tokio::task_local!
 │   │   ├── jupiter.rs      simulate_swap(); SwapResult
-│   │   ├── balance.rs      stub — sol_balance, token_balance
-│   │   └── types.rs        stub — Lamports, TokenAmount, TxStatus
+│   │   ├── balance.rs      stub - sol_balance, token_balance
+│   │   └── types.rs        stub - Lamports, TokenAmount, TxStatus
 │   │
 │   └── avm/
 │       ├── mod.rs          run_benchmark(), audit_log()
@@ -58,7 +57,7 @@ polar-bear-rig-hft/
     ├── test_signer_context.rs  SignerContext isolation, Jupiter dry-run
     ├── test_avm_benchmark.rs   benchmark smoke test
     └── providers/
-        └── anthropic.rs        live tests — gated with #[ignore]
+        └── anthropic.rs        live tests - gated with #[ignore]
 ```
 
 ---
@@ -123,7 +122,7 @@ Step 5: avm::audit_log(&route, &swap_result)
 ## Why lib + bin targets?
 
 Tests in `tests/` compile as independent crates. They cannot use `crate::` to reach into a
-`[[bin]]` target — `crate::` inside a test file refers to the test crate itself. By having
+`[[bin]]` target - `crate::` inside a test file refers to the test crate itself. By having
 `src/lib.rs` re-export all five modules, tests use `polar_bear_rig_hft::pev::plan::default_tasks_pub(...)`.
 This split was introduced as **Fix 10**.
 
@@ -141,7 +140,7 @@ use rig::{
     providers::anthropic,
 };
 
-// Fix 15: Client::new() is fallible in 0.36+ — must unwrap with ?
+// Fix 15: Client::new() is fallible in 0.36+ - must unwrap with ?
 // Fix 15: Arc::new() was incorrectly wrapping the Result
 let client = anthropic::Client::new(&cfg.anthropic_api_key)?;
 
