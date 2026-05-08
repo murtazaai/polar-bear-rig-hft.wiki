@@ -5,7 +5,7 @@ Four standalone runnable examples live in `examples/`. All four run without an
 
 ---
 
-## `sor_demo.rs` — Smart Order Routing
+## `sor_demo.rs` - Smart Order Routing
 
 ```text
 cargo run --example sor_demo
@@ -27,14 +27,14 @@ Queries all three venues concurrently and prints the winning route:
 
 ---
 
-## `signer_demo.rs` — SignerContext isolation
+## `signer_demo.rs` - SignerContext isolation
 
 ```text
 cargo run --example signer_demo
 ```
 
 Spawns three concurrent Tokio tasks; each holds an independent `LocalSolanaSigner`.
-A dummy API key is injected — no LLM call is made.
+A dummy API key is injected - no LLM call is made.
 
 ```text
 [SIGNER] Demonstrating SignerContext thread-local isolation
@@ -47,13 +47,13 @@ SignerContext isolation demo complete.
 
 ---
 
-## `avm_demo.rs` — AVM vs EVM benchmark
+## `avm_demo.rs` - AVM vs EVM benchmark
 
 ```text
 cargo run --example avm_demo --release
 ```
 
-Run with `--release` — debug builds disable optimisations and do not reflect real speedups.
+Run with `--release` - debug builds disable optimisations and do not reflect real speedups.
 
 ```text
 [AVM] Starting AVM vs EVM execution benchmark
@@ -64,7 +64,7 @@ AVM benchmark demo complete.
 
 ---
 
-## `jupiter_dry_run.rs` — Jupiter swap + Reactor audit log
+## `jupiter_dry_run.rs` - Jupiter swap + Reactor audit log
 
 ```text
 cargo run --example jupiter_dry_run

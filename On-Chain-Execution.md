@@ -6,20 +6,19 @@ boundary: every on-chain operation is scoped to exactly one Tokio task via
 
 ---
 
-## SignerContext — security boundary
+## SignerContext - security boundary
 
 ### The problem
 
 In an async runtime multiple trades can be in-flight simultaneously. A global or thread-local
-keypair allows one task's signing credential to bleed into another task's signing operation —
-a critical security flaw in HFT.
+keypair allows one task's signing credential to bleed into another task's signing operation - a critical security flaw in HFT.
 
 ### The solution: `tokio::task_local!`
 
 ```rust
 // src/onchain/signer.rs
 //
-// Regular '//' comment — NOT '///' or '/** */'.
+// Regular '//' comment - NOT '///' or '/** */'.
 // rustdoc cannot attach outer doc attributes to macro invocation sites.
 // Using '///' here triggers the `unused_doc_comments` lint.
 tokio::task_local! {
@@ -93,7 +92,7 @@ fee_paid      = amount x route.fee_bps / 10_000
 simulated_sig = "SIM_" + random 16-char hex string
 ```
 
-Live mode returns `Err` in this demo — the production path delegates to
+Live mode returns `Err` in this demo - the production path delegates to
 `rig_onchain_kit::tools::JupiterSwap`.
 
 ---
@@ -105,7 +104,7 @@ Live mode returns `Err` in this demo — the production path delegates to
 pub async fn execute_swap(cfg: &Config, route: &Route, live: bool) -> Result<SwapResult>
 ```
 
-1. `LocalSolanaSigner::from_env()` — creates keypair
+1. `LocalSolanaSigner::from_env()` - creates keypair
 2. Logs the signer's public key
 3. Inverts `live` -> `dry_run` (logical complements)
 4. Wraps Jupiter call in `with_signer()` for task-local isolation

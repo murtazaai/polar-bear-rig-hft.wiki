@@ -19,7 +19,7 @@ effective_cost = effective_price × (1 + fee_bps / 10_000)
 | Orca | 143.48 | 30 | 143.48 × 1.0030 = **143.911** | |
 | Serum | 143.61 | 20 | 143.61 × 1.0020 = **143.897** | |
 
-Raydium wins — lowest all-in cost despite not having the lowest nominal fee or price.
+Raydium wins - lowest all-in cost despite not having the lowest nominal fee or price.
 
 ---
 
@@ -60,7 +60,7 @@ Re-exported at `sor::best_route` via `pub use router::best_route` in `src/sor/mo
 
 ---
 
-## Venue adapters — current state (demo stubs)
+## Venue adapters - current state (demo stubs)
 
 | Venue | Simulated latency | Hard-coded price | Fee |
 |---|---|---|---|
@@ -70,7 +70,7 @@ Re-exported at `sor::best_route` via `pub use router::best_route` in `src/sor/mo
 
 ---
 
-## Production migration — per venue
+## Production migration - per venue
 
 1. Add the SDK dependency to `Cargo.toml`
 2. Implement `query_*(pair, amount) -> Result<Route>` in the adapter file

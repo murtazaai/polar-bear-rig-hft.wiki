@@ -5,7 +5,7 @@ causes and exact fixes. Each corresponds to a numbered item in `BUG-FIXES.md`.
 
 ---
 
-## Fix 1 — Fictitious `rig-core` feature flags
+## Fix 1 - Fictitious `rig-core` feature flags
 
 **Error:**
 ```
@@ -13,13 +13,13 @@ package depends on `rig-core` with feature `anthropic` but `rig-core` does not h
 ```
 
 **Root cause:** `Cargo.toml` declared `features = ["anthropic", "openai", "cohere"]`.
-These flags do not exist — provider support is compiled in unconditionally.
+These flags do not exist - provider support is compiled in unconditionally.
 
 **Fix:** `rig-core = "^0.36"` with no features array. **File:** `Cargo.toml`
 
 ---
 
-## Fix 2 — `solana-sdk` / `ed25519-dalek` version conflict
+## Fix 2 - `solana-sdk` / `ed25519-dalek` version conflict
 
 **Error:**
 ```
@@ -28,7 +28,7 @@ previously selected package `ed25519-dalek v2.0.0`
 ```
 
 **Root cause:** `solana-sdk 1.18` hard-pins `ed25519-dalek = "=1.0.1"`. The project required
-`ed25519-dalek = "^2"`. Different semver epochs — Cargo cannot unify them.
+`ed25519-dalek = "^2"`. Different semver epochs - Cargo cannot unify them.
 
 **Fix:**
 ```toml
@@ -38,7 +38,7 @@ solana-client = "^3"  solana-sdk = "^3"  solana-program = "^3"  spl-token = "^9"
 
 ---
 
-## Fix 3 — Stale `Cargo.lock`
+## Fix 3 - Stale `Cargo.lock`
 
 **Root cause:** Lock pinned old `rig-core 0.9.1` and `solana-sdk 1.18`.
 
@@ -46,7 +46,7 @@ solana-client = "^3"  solana-sdk = "^3"  solana-program = "^3"  spl-token = "^9"
 
 ---
 
-## Fix 4 — `crate::` in integration tests
+## Fix 4 - `crate::` in integration tests
 
 **Error:** `use of undeclared crate or module 'pev'`
 
@@ -57,7 +57,7 @@ solana-client = "^3"  solana-sdk = "^3"  solana-program = "^3"  spl-token = "^9"
 
 ---
 
-## Fix 5 — `format!` positional mismatch in `execute.rs`
+## Fix 5 - `format!` positional mismatch in `execute.rs`
 
 **Error:** `error: argument never used`
 
@@ -68,24 +68,24 @@ argument (filling `Task ID: {}`), leaving 5 further args for 4 remaining placeho
 
 ---
 
-## Fix 6 — Unused `rig::tool::Tool` import
+## Fix 6 - Unused `rig::tool::Tool` import
 
 **Fix:** Remove the unused import. **File:** `src/pev/execute.rs`
 
 ---
 
-## Fix 7 — `format!` extra literal in `plan.rs`
+## Fix 7 - `format!` extra literal in `plan.rs`
 
 **Error:** `error: argument never used`
 
-**Root cause:** `format!("...{pair}...{amount}...", "Return JSON array only.")` — second
+**Root cause:** `format!("...{pair}...{amount}...", "Return JSON array only.")` - second
 string literal has no `{}` placeholder.
 
 **Fix:** Merge into one string. **File:** `src/pev/plan.rs`
 
 ---
 
-## Fix 8 — `default_tasks` private
+## Fix 8 - `default_tasks` private
 
 **Error:** `error[E0603]: function 'default_tasks' is private`
 
@@ -99,7 +99,7 @@ pub fn default_tasks_pub(pair: &str, amount: f64) -> Vec<TradeTask> {
 
 ---
 
-## Fix 9 — Empty `src/sor/mod.rs`
+## Fix 9 - Empty `src/sor/mod.rs`
 
 **Error:** `error[E0425]: cannot find function 'best_route' in module 'sor'`
 
@@ -112,9 +112,9 @@ pub use router::best_route;
 
 ---
 
-## Fix 10 — Binary redeclaring modules
+## Fix 10 - Binary redeclaring modules
 
-**Root cause:** `main.rs` used `mod avm; mod config; ...` — integration tests could not
+**Root cause:** `main.rs` used `mod avm; mod config; ...` - integration tests could not
 reach project types.
 
 **Fix:**
@@ -123,13 +123,13 @@ reach project types.
 
 ---
 
-## Fix 11 — `rig-core` stale (0.9.1)
+## Fix 11 - `rig-core` stale (0.9.1)
 
-**Fix:** `rig-core = "^0.36"` — matches the `CompletionClient` trait and fallible `Client::new()`
+**Fix:** `rig-core = "^0.36"` - matches the `CompletionClient` trait and fallible `Client::new()`
 
 ---
 
-## Fix 12 — `reqwest` major mismatch
+## Fix 12 - `reqwest` major mismatch
 
 **Error:** Cargo resolver conflict between `reqwest ^0.12` and rig-core's `reqwest ^0.13`.
 
@@ -137,7 +137,7 @@ reach project types.
 
 ---
 
-## Fix 13 — `reqwest` `rustls-tls` feature renamed
+## Fix 13 - `reqwest` `rustls-tls` feature renamed
 
 **Error:** `package depends on 'reqwest' with feature 'rustls-tls' but 'reqwest' does not have that feature`
 
@@ -147,18 +147,18 @@ reach project types.
 
 ---
 
-## Fix 14 — Rust doc comment syntax errors
+## Fix 14 - Rust doc comment syntax errors
 
 Fixes across all source files:
 - Duplicate `//!` blocks (old one-liner above new comprehensive block)
 - `///` or `/** */` attached to `tokio::task_local!` macro invocations (triggers
-  `unused_doc_comments` lint — rustdoc cannot attach to macro call sites)
+  `unused_doc_comments` lint - rustdoc cannot attach to macro call sites)
 - Shell usage in ` ```bash ` fences (should be ` ```text `)
 - Orphaned `///` lines inside enum doc blocks
 
 ---
 
-## Fix 15 — `Arc<Client::new(...)>` wraps a `Result`
+## Fix 15 - `Arc<Client::new(...)>` wraps a `Result`
 
 **Error:**
 ```
@@ -181,7 +181,7 @@ let client = anthropic::Client::new(&cfg.anthropic_api_key)?;
 
 ---
 
-## Fix 16 — `CompletionClient` trait not imported
+## Fix 16 - `CompletionClient` trait not imported
 
 **Error:**
 ```
@@ -196,7 +196,7 @@ Without importing that trait, Rust cannot resolve the method call.
 
 ---
 
-## Fix 17 — `CompletionClient` inline import form
+## Fix 17 - `CompletionClient` inline import form
 
 **Root cause:** Fix 16 added `CompletionClient` as an inline single-entry import. The
 multi-line canonical form was needed and the module docs required cleanup.
@@ -213,7 +213,7 @@ use rig::{
 
 ---
 
-## Fix 18 — `ProviderClient` missing from both docs and import
+## Fix 18 - `ProviderClient` missing from both docs and import
 
 **Error:** `E0599: no method named 'agent'` still appears at runtime.
 
@@ -225,12 +225,12 @@ bullet items, creating a misleading impression that one trait was sufficient.
 In rig-core 0.36+, the provider-client construction pattern requires **both**
 `CompletionClient` (provides `.agent()`) **and** `ProviderClient` (required by the provider
 construction pattern) in scope via `use` items. Documentation mentions have no effect on
-method resolution — both must be explicitly imported.
+method resolution - both must be explicitly imported.
 
 **Before Fix 18:**
 ```rust
-// Module doc (misleading — only listed one trait):
-//! - [`rig::client::CompletionClient`] — provides the `.agent()` builder method.
+// Module doc (misleading - only listed one trait):
+//! - [`rig::client::CompletionClient`] - provides the `.agent()` builder method.
 //!   omitting it causes `E0599`...
 
 // Import (incomplete):
@@ -239,9 +239,9 @@ use rig::{client::CompletionClient, completion::Prompt, providers::anthropic};
 
 **After Fix 18:**
 ```rust
-// Module doc (accurate — both traits listed):
-//! - [`rig::client::CompletionClient`] — provides the `.agent()` builder method.
-//! - [`rig::client::ProviderClient`] — required by the rig provider-client pattern;
+// Module doc (accurate - both traits listed):
+//! - [`rig::client::CompletionClient`] - provides the `.agent()` builder method.
+//! - [`rig::client::ProviderClient`] - required by the rig provider-client pattern;
 //!   omitting either causes `E0599: no method named 'agent'` even though the type
 //!   implements both traits.
 
@@ -260,8 +260,8 @@ use rig::{
 
 | Fix | Category | Files affected |
 |---|---|---|
-| 1 | Cargo — fictitious features | Cargo.toml |
-| 2 | Cargo — Solana/ed25519 conflict | Cargo.toml |
+| 1 | Cargo - fictitious features | Cargo.toml |
+| 2 | Cargo - Solana/ed25519 conflict | Cargo.toml |
 | 3 | Cargo.lock stale | Cargo.lock |
 | 4 | `crate::` in integration tests | tests/*.rs |
 | 5 | `format!` positional mismatch | pev/execute.rs |
