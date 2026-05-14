@@ -9,9 +9,9 @@ downstream consumers can import with the `polar_bear_rig_hft::` prefix. The bina
 
 ```text
 polar-bear-rig-hft/
-├── Cargo.toml              Rust 2024; MSRV 1.85.0; all deps; [lints] table
+├── Cargo.toml              Rust 2024; MSRV 1.93.1; all deps; [lints] table
 ├── rustfmt.toml            100-col, 2024 edition, crate-level import grouping
-├── .clippy.toml            MSRV 1.85.0, cognitive-complexity 30
+├── .clippy.toml            MSRV 1.93.1, cognitive-complexity 30
 ├── .env.example            ANTHROPIC_API_KEY, SOLANA_RPC_URL, DRY_RUN
 │
 ├── src/

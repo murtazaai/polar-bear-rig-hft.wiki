@@ -89,8 +89,8 @@ RUST_LOG=polar_bear_rig_hft=trace cargo run --release -- --mode pev
 | File | Purpose |
 |---|---|
 | `rustfmt.toml` | 100-col width, Rust 2024 edition, crate-level import grouping |
-| `.clippy.toml` | MSRV 1.85.0, cognitive-complexity 30, API-breakage protection |
-| `.github/workflows/ci.yml` | fmt -> clippy -> build -> test -> docs -> MSRV 1.85.0 |
+| `.clippy.toml` | MSRV 1.93.1, cognitive-complexity 30, API-breakage protection |
+| `.github/workflows/ci.yml` | fmt -> clippy -> build -> test -> docs -> MSRV 1.93.1 |
 
 ---
 

@@ -90,4 +90,4 @@ cargo test                  # all deterministic tests - no API key needed
 | Logging | `tracing` + `tracing-subscriber` |
 | Serialisation | `serde` + `serde_json` |
 | Error handling | `anyhow ^1` · `thiserror ^2` |
-| Rust edition | **2024** · MSRV **1.85.0** |
+| Rust edition | **2024** · MSRV **1.93.1** |

@@ -6,7 +6,7 @@
 
 | Requirement | Version | Notes |
 |---|---|---|
-| Rust stable | >= 1.85.0 (MSRV) | `rustup update stable` |
+| Rust stable | >= 1.93.1 (MSRV) | `rustup update stable` |
 | `rustfmt` | bundled | `rustup component add rustfmt` |
 | `clippy` | bundled | `rustup component add clippy` |
 | `ANTHROPIC_API_KEY` | — | Only needed for `--mode full` and `#[ignore]` live tests |
@@ -27,6 +27,7 @@ cp .env.example .env
 ## Building
 
 ```text
+cargo clean                  # remove target/ directory
 cargo build                  # debug build
 cargo build --release        # optimised — required for meaningful benchmark timing
 cargo check                  # type-check only; no linking
@@ -148,7 +149,7 @@ Runs on every push and PR to `main`:
 3. `cargo build --release` — release binary compiles
 4. `cargo test --workspace` — all deterministic tests pass
 5. `cargo doc --no-deps` — documentation compiles without warnings
-6. MSRV check against Rust 1.85.0
+6. MSRV check against Rust 1.93.1
 
 ---
 
