@@ -44,24 +44,6 @@ strip         = "debuginfo"
 
 ---
 
-## Running the binary
-
-```text
-# Full pipeline
-cargo run --release -- --mode full --pair SOL/USDC --amount 1.0
-
-# Individual subsystems
-cargo run --release -- --mode pev
-cargo run --release -- --mode sor
-cargo run --release -- --mode signer
-cargo run --release -- --mode reactor
-
-# Help
-cargo run --release -- --help
-```
-
----
-
 ## Tests
 
 All tests in `tests/*.rs` run without a live API key:
@@ -136,6 +118,23 @@ cargo fmt --all -- --check                          # CI format check
 cargo clippy --all-targets -- -D warnings           # lint (CI mode)
 cargo doc --open                                    # browse rustdoc locally
 RUSTDOCFLAGS="--cfg docsrs -D warnings" cargo doc   # CI docs check
+```
+---
+
+## Running the binary
+
+```text
+# Full pipeline
+cargo run --release -- --mode full --pair SOL/USDC --amount 1.0
+
+# Individual subsystems
+cargo run --release -- --mode pev
+cargo run --release -- --mode sor
+cargo run --release -- --mode signer
+cargo run --release -- --mode reactor
+
+# Help
+cargo run --release -- --help
 ```
 
 ---
