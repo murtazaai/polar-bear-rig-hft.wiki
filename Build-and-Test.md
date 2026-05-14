@@ -69,8 +69,11 @@ All tests in `tests/*.rs` run without a live API key:
 ```text
 cargo test                                          # all deterministic tests
 cargo test -- --nocapture                           # with log output
+cargo test --test test_avm_benchmark                     # single file
 cargo test --test test_pev_loop                     # single file
-cargo test test_best_route_returns_known_venue       # single function
+cargo test --test test_signer_context                    # single file
+cargo test --test test_sor                          # single file
+<!--cargo test --test test_best_route_returns_known_venue      # single function-->
 ```
 
 **Live provider tests** (API key required, skipped in CI):
