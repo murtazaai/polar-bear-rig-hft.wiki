@@ -3,7 +3,7 @@
 > **Polar Bear Systems** · Technology Lead · [Murtaza Ali Imtiaz](https://github.com/murtazaai) · July 2019 – present
 > Proprietary software - see [LICENSE](https://github.com/murtazaai/polar-bear-rig-hft/blob/main/LICENSE)
 
-[![Rust](https://img.shields.io/badge/rust-1.85.0+-orange)](https://www.rust-lang.org/)
+[![Rust](https://img.shields.io/badge/rust-1.93.1+-orange)](https://www.rust-lang.org/)
 [![Edition](https://img.shields.io/badge/Edition-2024-blue)](https://doc.rust-lang.org/edition-guide/)
 [![rig-core](https://img.shields.io/badge/rig--core-0.36+-purple)](https://rig.rs)
 [![Solana](https://img.shields.io/badge/Solana-Devnet-9945FF)](https://solana.com)
@@ -19,6 +19,10 @@ frameworks. It combines LLM-driven agentic pipelines with on-chain DeFi executio
 enabling **statefully supervised, multi-step agent workflows** with full **PEV loop governance**
 across the Agentic Web.
 
+**`ANTHROPIC_API_KEY` is optional.** When the key is absent (or `--skip-llm` is passed), every
+PEV phase runs an offline deterministic stub so all four subsystems can be exercised without
+any API account. SOR, SignerContext, and AVM always run without a key regardless.
+
 The repository is published under a restricted proprietary licence as an engineering portfolio
 evidence artifact for Polar Bear Systems.
 
@@ -33,6 +37,7 @@ CLI (--mode full)
 ┌─────────────────────────────────────────────────────────────┐
 │  1. PEV LOOP                                                │
 │     Plan (Haiku) → Execute (Sonnet) → Verify (Haiku)       │
+│     Stub path active when skip_llm=true (no key needed)    │
 │     Retry up to 2× on verify score < 0.80                  │
 ├─────────────────────────────────────────────────────────────┤
 │  2. SMART ORDER ROUTING                                     │
@@ -54,17 +59,17 @@ CLI (--mode full)
 
 | Page | Contents |
 |---|---|
-| [Architecture](./Architecture.md) | Layer diagram, module map, full data-flow, lib vs bin design |
-| [PEV Loop](./PEV-Loop.md) | Plan → Execute → Verify phases, types, retry logic, tests |
-| [Smart Order Routing](./Smart-Order-Routing.md) | Cost metric, concurrent venue comparison, production upgrade |
-| [On-Chain Execution](./On-Chain-Execution.md) | SignerContext isolation, Jupiter dry-run, security boundary |
-| [AVM and Reactor](./AVM-and-Reactor.md) | JIT benchmark, Reactor GUI audit log |
-| [Configuration](./Configuration.md) | Environment variables, CLI flags, tooling files |
-| [API Reference](./API-Reference.md) | All public types, functions, and constants |
-| [Build and Test](./Build-and-Test.md) | Prerequisites, build profiles, full test inventory |
-| [Examples](./Examples.md) | Four standalone runnable examples |
-| [Bug Fixes and Build History](./Bug-Fixes-and-Build-History.md) | All 18 fixes with root causes and diffs |
-| [Development Guide](./Development-Guide.md) | Extending stubs, production checklist, code style |
+| [Architecture](Architecture) | Layer diagram, module map, full data-flow, lib vs bin design |
+| [PEV Loop](PEV-Loop) | Plan → Execute → Verify phases, offline stub mode, types, retry logic, tests |
+| [Smart Order Routing](Smart-Order-Routing) | Cost metric, concurrent venue comparison, production upgrade |
+| [On-Chain Execution](On-Chain-Execution) | SignerContext isolation, Jupiter dry-run, security boundary |
+| [AVM and Reactor](AVM-and-Reactor) | JIT benchmark, Reactor GUI audit log |
+| [Configuration](Configuration) | Environment variables, CLI flags, tooling files |
+| [API Reference](API-Reference) | All public types, functions, and constants |
+| [Build and Test](Build-and-Test) | Prerequisites, build profiles, full test inventory |
+| [Examples](Examples) | Four standalone runnable examples |
+| [Bug Fixes and Build History](Bug-Fixes-and-Build-History) | All 18 fixes with root causes and diffs |
+| [Development Guide](Development-Guide) | Extending stubs, production checklist, code style |
 
 ---
 
@@ -73,10 +78,17 @@ CLI (--mode full)
 ```text
 git clone https://github.com/murtazaai/polar-bear-rig-hft
 cd polar-bear-rig-hft
-cp .env.example .env        # set ANTHROPIC_API_KEY=sk-ant-...
-cargo build --release
+cp .env.example .env
+
+# No API key? Run every subsystem in offline stub mode:
+cargo run --release -- --mode full --skip-llm
+
+# Have a key? Run with live LLM execution:
+# Edit .env: ANTHROPIC_API_KEY=sk-ant-...
 cargo run --release -- --mode full --pair SOL/USDC --amount 1.0
-cargo test                  # all deterministic tests - no API key needed
+
+# All deterministic tests - no API key needed:
+cargo test
 ```
 
 ---

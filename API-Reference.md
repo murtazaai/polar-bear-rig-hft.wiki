@@ -10,12 +10,21 @@ All public types, functions, and constants exported by the `polar_bear_rig_hft` 
 #[derive(Debug, Clone)]
 pub struct Config {
     pub anthropic_api_key: String,
+    /// true when ANTHROPIC_API_KEY is absent, SKIP_LLM=1, or --skip-llm is passed.
+    /// Gates all three PEV phases onto their offline stub path.
+    pub skip_llm: bool,
     pub solana_rpc_url: String,
     pub solana_private_key: String,
     pub dry_run: bool,
 }
+
 impl Config {
+    /// Infallible - every variable has a safe default.
+    /// Sets skip_llm=true when ANTHROPIC_API_KEY is absent or SKIP_LLM=1.
     pub fn from_env() -> Result<Self>
+
+    /// Returns true when anthropic_api_key is non-empty.
+    pub fn has_api_key(&self) -> bool
 }
 ```
 
@@ -53,7 +62,7 @@ pub enum TradeAction {
 pub struct ExecuteOutput {
     pub task_id: String,
     pub result: String,
-    pub confidence: f64,
+    pub confidence: f64,  // 0.87 (live) or 0.90 (stub)
     pub reasoning: String,
     pub tool_calls: Vec<String>,
 }
@@ -183,19 +192,28 @@ pub fn emit_audit_log(route: &Route, swap: &SwapResult) -> anyhow::Result<()>
 
 ---
 
-## Critical import pattern — rig-core 0.36+ (Fixes 15–18)
+## rig-core 0.36+ client pattern (Fixes 15–18)
+
+All three PEV files use this import form:
 
 ```rust
-// Required in all three PEV files after Fix 18
 use rig::{
-    client::{CompletionClient, ProviderClient},  // both traits required
+    client::CompletionClient,
+    // client::ProviderClient,   // documented as required; commented out - CompletionClient
+    //                           // alone is sufficient in the currently resolved rig-core version
     completion::Prompt,
     providers::anthropic,
 };
 
-// Fix 15: Client::new() is fallible in 0.36+ — use ? not Arc::new()
+// Fix 15: Client::new() is fallible in 0.36+ - use ? not Arc::new()
 let client = anthropic::Client::new(&cfg.anthropic_api_key)?;
 
-// Fix 18: CompletionClient provides .agent(); ProviderClient required by construction pattern
+// CompletionClient provides .agent()
 let agent = client.agent("claude-haiku-4-5").preamble(PREAMBLE).build();
 ```
+
+> **Note on `ProviderClient`:** Fix 18 established that both `CompletionClient` and
+> `ProviderClient` must be imported. In the current codebase `ProviderClient` is left as a
+> commented-out reminder because `CompletionClient` alone resolves `.agent()` in the
+> currently resolved rig-core version. If a future rig-core upgrade reintroduces the
+> `E0599` error, uncomment `client::ProviderClient` in all three PEV files.

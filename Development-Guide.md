@@ -49,7 +49,7 @@ pub use raydium::query_raydium;
 ### Load the real keypair
 
 ```rust
-// src/onchain/signer.rs — from_env()
+// src/onchain/signer.rs - from_env()
 let key = std::env::var("SOLANA_PRIVATE_KEY")
     .expect("SOLANA_PRIVATE_KEY must be set for live mode");
 let keypair = Keypair::from_base58_string(&key);
@@ -63,7 +63,7 @@ rig-onchain-kit = { version = "0.1", features = ["full"] }
 ```
 
 ```rust
-// src/onchain/jupiter.rs — live execution
+// src/onchain/jupiter.rs - live execution
 pub async fn execute_live_swap(route: &Route, amount: f64) -> Result<SwapResult> {
     let agent = rig_onchain_kit::create_solana_agent()?;
     let response = agent
@@ -109,6 +109,27 @@ let executor = client
 
 ---
 
+## Writing offline unit tests (no API key)
+
+Use `offline_config()` to force stub mode regardless of the environment:
+
+```rust
+fn offline_config() -> Config {
+    let mut cfg = Config::from_env().expect("Config::from_env must not fail");
+    cfg.skip_llm = true;
+    cfg
+}
+
+#[tokio::test]
+async fn test_something_offline() {
+    let cfg = offline_config();
+    let result = pev::run(&cfg, "SOL/USDC", 1.0).await.unwrap();
+    assert!(result.passed);
+}
+```
+
+---
+
 ## Writing live integration tests
 
 Mark tests that require an API key with `#[ignore]`:
@@ -119,6 +140,7 @@ Mark tests that require an API key with `#[ignore]`:
 async fn test_live_something() {
     dotenvy::dotenv().ok();
     let cfg = Config::from_env().unwrap();
+    assert!(cfg.has_api_key(), "ANTHROPIC_API_KEY must be set");
     // ...
 }
 ```
@@ -128,15 +150,21 @@ Run them explicitly:
 cargo test -- --ignored
 ```
 
+Or with the environment variable:
+```text
+ANTHROPIC_API_KEY=sk-ant-... cargo test --test providers -- --ignored --test-threads=1
+```
+
 ---
 
 ## Code style
 
 - **Edition:** Rust 2024
 - **Max line width:** 100 chars (`rustfmt.toml`)
-- **Imports:** group as `std` -> external -> crate; crate-granularity grouping
-- **rig-core 0.36+:** always import both `CompletionClient` and `ProviderClient`
-  (see [Fix 18](Bug-Fixes-and-Build-History#fix-18--providerclient-missing-from-both-docs-and-import))
+- **Imports:** group as `std` → external → crate; crate-granularity grouping
+- **rig-core 0.36+:** `CompletionClient` is required; `ProviderClient` is documented as
+  required (Fix 18) but currently commented out. If a rig-core upgrade causes
+  `E0599: no method named 'agent'`, uncomment `client::ProviderClient` in all three PEV files.
 - **Doc comments:**
   - `//!` for module-level inner docs
   - `///` for item-level outer docs
@@ -160,10 +188,11 @@ cargo test -- --ignored
 - [ ] Set `max_tokens` in all rig-core agent builders (required by Anthropic API)
 - [ ] Add rate-limiting and circuit-breakers around LLM calls
 - [ ] Enable live CI jobs with rotated API key secrets
+- [ ] Remove `--skip-llm` / `SKIP_LLM` guards; require `ANTHROPIC_API_KEY` in production
 
 ---
 
-## Roadmap — known stubs
+## Roadmap - known stubs
 
 | Component | Status | Next step |
 |---|---|---|

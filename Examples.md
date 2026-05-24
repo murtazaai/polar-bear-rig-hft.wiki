@@ -1,7 +1,7 @@
 # Examples
 
 Four standalone runnable examples live in `examples/`. All four run without an
-`ANTHROPIC_API_KEY` except for any future PEV demo.
+`ANTHROPIC_API_KEY` - no API account is needed for any of them.
 
 ---
 
@@ -14,15 +14,15 @@ cargo run --example sor_demo
 Queries all three venues concurrently and prints the winning route:
 
 ```text
-+-------------------------------------+
-|  SOR Result                         |
-+-------------------------------------+
-|  Venue:                    Raydium  |
-|  Price:              143.5200 USDC  |
-|  Fee:                      25 bps   |
-|  Eff. cost:          143.8788 USDC  |
-|  Latency:                   14 ms   |
-+-------------------------------------+
+┌─────────────────────────────────────┐
+│  SOR Result                         │
+├─────────────────────────────────────┤
+│  Venue:                    Raydium  │
+│  Price:              143.5200 USDC  │
+│  Fee:                      25 bps   │
+│  Eff. cost:          143.8788 USDC  │
+│  Latency:                   14 ms   │
+└─────────────────────────────────────┘
 ```
 
 ---
@@ -33,8 +33,9 @@ Queries all three venues concurrently and prints the winning route:
 cargo run --example signer_demo
 ```
 
-Spawns three concurrent Tokio tasks; each holds an independent `LocalSolanaSigner`.
-A dummy API key is injected - no LLM call is made.
+Spawns three concurrent Tokio tasks; each holds an independent `LocalSolanaSigner` in
+its task-local slot. `Config::from_env()` succeeds unconditionally - no API key or
+special setup is required.
 
 ```text
 [SIGNER] Demonstrating SignerContext thread-local isolation
@@ -57,7 +58,7 @@ Run with `--release` - debug builds disable optimisations and do not reflect rea
 
 ```text
 [AVM] Starting AVM vs EVM execution benchmark
-[AVM] Benchmark complete -- AVM is 9.3x faster than EVM
+[AVM] Benchmark complete - AVM is 9.3x faster than EVM
       avm_ns_per_op=2  evm_ns_per_op=19  speedup_factor="9.3x"
 AVM benchmark demo complete.
 ```
@@ -70,24 +71,27 @@ AVM benchmark demo complete.
 cargo run --example jupiter_dry_run
 ```
 
-Simulates a SOL -> USDC swap through Orca, prints the `SwapResult` table, then emits the
+Simulates a SOL → USDC swap through Orca, prints the `SwapResult` table, then emits the
 full Reactor GUI audit log:
 
 ```text
-+------------------------------------------+
-|  Jupiter Dry-Run Result                  |
-+------------------------------------------+
-|  Signature:  SIM_3fa8c1d2e5b07496        |
-|  Input:      1.000000 SOL                |
-|  Output:     143.4800 USDC               |
-|  Fee:        0.003000 SOL                |
-|  Dry run:    true                        |
-+------------------------------------------+
+┌──────────────────────────────────────────┐
+│  Jupiter Dry-Run Result                  │
+├──────────────────────────────────────────┤
+│  Signature:  SIM_3fa8c1d2e5b07496        │
+│  Input:      1.000000 SOL                │
+│  Output:     143.4800 USDC               │
+│  Fee:        0.003000 SOL                │
+│  Dry run:    true                        │
+└──────────────────────────────────────────┘
 
--- Reactor GUI Audit Log --
-[REACTOR GUI] Smart Contract Deployment Audit Log
+── Reactor GUI Audit Log ───────────────────
+[REACTOR GUI] ╔══════════════════════════════════════╗
+[REACTOR GUI] ║  Smart Contract Deployment Audit Log ║
+[REACTOR GUI] ╚══════════════════════════════════════╝
 ...
-[REACTOR GUI] Audit log complete. Zero errors.
+[REACTOR GUI] ║  Audit log complete. Zero errors.    ║
+[REACTOR GUI] ╚══════════════════════════════════════╝
 ```
 
 ---
@@ -114,4 +118,11 @@ async fn main() -> Result<()> {
 
 ```text
 cargo run --example pev_demo
+```
+
+Or run in offline stub mode without a key:
+
+```text
+# Force stub mode via environment variable
+SKIP_LLM=1 cargo run --example pev_demo
 ```
