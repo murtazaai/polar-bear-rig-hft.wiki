@@ -87,10 +87,10 @@ cp .env.example .env
 # Build
 cargo build --release
 
-# Run full pipeline — offline stub mode (no API key needed)
+# Run full pipeline - offline stub mode (no API key needed)
 cargo run --release -- --mode full --skip-llm
 
-# Run full pipeline — live LLM mode (requires ANTHROPIC_API_KEY)
+# Run full pipeline - live LLM mode (requires ANTHROPIC_API_KEY)
 cargo run --release -- --mode full --pair SOL/USDC --amount 1.0
 
 # Run individual subsystems (never need an API key)

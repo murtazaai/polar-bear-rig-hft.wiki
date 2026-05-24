@@ -63,7 +63,7 @@ cargo test --test test_sor test_best_route_returns_known_venue   # single functi
 
 ### Offline / Stub Mode and `cargo test`
 
-Stub mode is activated by any of the following — whichever is most convenient:
+Stub mode is activated by any of the following - whichever is most convenient:
 
 | Method | When to use |
 |---|---|
@@ -73,11 +73,11 @@ Stub mode is activated by any of the following — whichever is most convenient:
 | `--skip-llm` CLI flag | Binary runs only (see below) |
 
 > **Important:** `--skip-llm` belongs to the compiled binary's `clap` parser.
-> Never pass it after `--` in a `cargo test` invocation — the test harness
+> Never pass it after `--` in a `cargo test` invocation - the test harness
 > will reject it with an *unrecognised option* error:
 >
 > ```text
-> cargo test -- --skip-llm   # ✗ WRONG — test harness rejects it
+> cargo test -- --skip-llm   # ✗ WRONG - test harness rejects it
 > SKIP_LLM=1 cargo test      # ✓ correct
 > ```
 >
