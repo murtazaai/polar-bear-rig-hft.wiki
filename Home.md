@@ -5,9 +5,9 @@
 
 [![Rust](https://img.shields.io/badge/rust-1.93.1+-orange)](https://www.rust-lang.org/)
 [![Edition](https://img.shields.io/badge/Edition-2024-blue)](https://doc.rust-lang.org/edition-guide/)
-[![rig-core](https://img.shields.io/badge/rig--core-0.36+-purple)](https://rig.rs)
-[![Solana](https://img.shields.io/badge/Solana-Devnet-9945FF)](https://solana.com)
-[![License: PBS](https://img.shields.io/badge/license-PBS-blue)](https://github.com/murtazaai/polar-bear-rig-onchain/blob/main/LICENSE-PBS)
+[![rig-core](https://img.shields.io/badge/rig--core-0.37-purple)](https://rig.rs)
+[![Solana](https://img.shields.io/badge/Solana-Devnet%2FMainnet-9945FF)](https://solana.com)
+[![License: PBS](https://img.shields.io/badge/license-PBS-blue)](LICENSE-PBS)
 
 ---
 
@@ -75,20 +75,32 @@ CLI (--mode full)
 
 ## Quick start
 
-```text
+```bash
+# Prerequisites: Rust stable (rustup.rs)
 git clone https://github.com/murtazaai/polar-bear-rig-hft
 cd polar-bear-rig-hft
 cp .env.example .env
 
-# No API key? Run every subsystem in offline stub mode:
+# Optional: add a real key for live LLM execution
+# ANTHROPIC_API_KEY=sk-ant-...
+
+# Build
+cargo build --release
+
+# Run full pipeline — offline stub mode (no API key needed)
 cargo run --release -- --mode full --skip-llm
 
-# Have a key? Run with live LLM execution:
-# Edit .env: ANTHROPIC_API_KEY=sk-ant-...
+# Run full pipeline — live LLM mode (requires ANTHROPIC_API_KEY)
 cargo run --release -- --mode full --pair SOL/USDC --amount 1.0
 
-# All deterministic tests - no API key needed:
+# Run individual subsystems (never need an API key)
+cargo run --release -- --mode sor
+cargo run --release -- --mode signer
+cargo run --release -- --mode reactor
+
+# Tests (no API key needed)
 cargo test
+cargo clippy -- -D warnings
 ```
 
 ---

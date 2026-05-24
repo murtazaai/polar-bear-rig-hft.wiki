@@ -47,10 +47,12 @@ strip         = "debuginfo"
 
 ## Tests
 
-All tests in `tests/*.rs` run without a live API key:
+All tests in `tests/*.rs` are fully deterministic and pass with or without a live API key.
+Offline stub mode is activated automatically when `ANTHROPIC_API_KEY` is absent.
 
 ```text
 cargo test                                          # all deterministic tests
+SKIP_LLM=1 cargo test                               # explicit offline mode
 cargo test -- --nocapture                           # with log output
 cargo test --test test_avm_benchmark                # single file
 cargo test --test test_pev_loop                     # single file
@@ -58,6 +60,29 @@ cargo test --test test_signer_context               # single file
 cargo test --test test_sor                          # single file
 cargo test --test test_sor test_best_route_returns_known_venue   # single function
 ```
+
+### Offline / Stub Mode and `cargo test`
+
+Stub mode is activated by any of the following — whichever is most convenient:
+
+| Method | When to use |
+|---|---|
+| Leave `ANTHROPIC_API_KEY` blank in `.env` | Default; no key provisioned |
+| `SKIP_LLM=1 cargo test` | Force stub for a single test run |
+| `SKIP_LLM=1` set in `.env` | Always-on for a whole project checkout |
+| `--skip-llm` CLI flag | Binary runs only (see below) |
+
+> **Important:** `--skip-llm` belongs to the compiled binary's `clap` parser.
+> Never pass it after `--` in a `cargo test` invocation — the test harness
+> will reject it with an *unrecognised option* error:
+>
+> ```text
+> cargo test -- --skip-llm   # ✗ WRONG — test harness rejects it
+> SKIP_LLM=1 cargo test      # ✓ correct
+> ```
+>
+> The Zed task definitions in `.zed/tasks.json` and `.zed/debug.json` already
+> inject `SKIP_LLM=1` as an environment variable for every test task.
 
 **Live provider tests** (API key required, skipped in CI):
 ```text
@@ -147,8 +172,8 @@ RUSTDOCFLAGS="--cfg docsrs -D warnings" cargo doc   # CI docs check
 ## Running the binary
 
 ```text
-# Full pipeline - offline stub mode (no API key needed)
-cargo run --release -- --mode full --skip-llm
+# Full pipeline - offline stub (no API key needed)
+cargo run --release -- --mode full --skip-llm --pair SOL/USDC --amount 1.0
 
 # Full pipeline - live LLM
 cargo run --release -- --mode full --pair SOL/USDC --amount 1.0
