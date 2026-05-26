@@ -1,165 +1,198 @@
 # Architecture
 
-## Crate structure
+---
 
-`polar-bear-rig-hft` compiles as **both a library and a binary** from the same source tree.
-The library (`src/lib.rs`) re-exports all five top-level modules so integration tests and
-downstream consumers can import with the `polar_bear_rig_hft::` prefix. The binary
-(`src/main.rs`) re-uses those library modules rather than redeclaring them.
+## Overview
 
-```text
-polar-bear-rig-hft/
-├── Cargo.toml              Rust 2024; MSRV 1.93.1; all deps; [lints] table
-├── rustfmt.toml            100-col, 2024 edition, crate-level import grouping
-├── .clippy.toml            MSRV 1.93.1, cognitive-complexity 30
-├── .env.example            ANTHROPIC_API_KEY, SOLANA_RPC_URL, DRY_RUN (all optional)
-│
-├── src/
-│   ├── lib.rs              library root: re-exports avm, config, onchain, pev, sor
-│   ├── main.rs             binary CLI (clap); --skip-llm flag
-│   ├── config.rs           Config::from_env(); skip_llm field; has_api_key()
-│   │
-│   ├── pev/
-│   │   ├── mod.rs          orchestrator: pev::run(), MAX_RETRIES = 2
-│   │   ├── types.rs        TradeTask, TradeAction, ExecuteOutput, PEVResult
-│   │   ├── plan.rs         Haiku decomposition → Vec<TradeTask>; stub path
-│   │   ├── execute.rs      Sonnet execution → ExecuteOutput; stub path
-│   │   └── verify.rs       Haiku scoring → (score, feedback, passed); stub path
-│   │
-│   ├── sor/
-│   │   ├── mod.rs          pub use router::best_route
-│   │   ├── router.rs       concurrent queries; cost-adjusted ranking; Route struct
-│   │   ├── raydium.rs      stub - Raydium CLMM SDK adapter
-│   │   ├── orca.rs         stub - Orca Whirlpool adapter
-│   │   └── serum.rs        stub - OpenBook CLOB adapter
-│   │
-│   ├── onchain/
-│   │   ├── mod.rs          execute_swap(), demo_signer()
-│   │   ├── signer.rs       LocalSolanaSigner; with_signer(); tokio::task_local!
-│   │   ├── jupiter.rs      simulate_swap(); SwapResult
-│   │   ├── balance.rs      stub - sol_balance, token_balance
-│   │   └── types.rs        stub - Lamports, TokenAmount, TxStatus
-│   │
-│   └── avm/
-│       ├── mod.rs          run_benchmark(), audit_log()
-│       ├── benchmark.rs    AVM JIT vs EVM (10 000 iterations)
-│       └── reactor.rs      Reactor GUI audit log
-│
-├── examples/
-│   ├── sor_demo.rs         SOR result table (no API key needed)
-│   ├── signer_demo.rs      SignerContext isolation demo (no API key needed)
-│   ├── avm_demo.rs         AVM benchmark (run with --release)
-│   └── jupiter_dry_run.rs  Jupiter swap + Reactor audit log (no API key needed)
-│
-└── tests/
-    ├── test_pev_loop.rs        Config tests, PEV stub-mode tests, unit tests
-    ├── test_sor.rs             best_route, cost ordering, latency
-    ├── test_signer_context.rs  SignerContext isolation, Jupiter dry-run
-    ├── test_avm_benchmark.rs   benchmark smoke test
-    └── providers/
-        └── anthropic.rs        live tests - gated with #[ignore]
+`polar-bear-rig-hft` is structured as a **dual-target Rust crate**: one `[[bin]]` entry
+and one implicit `[lib]` target, both compiled from the same `src/` tree. This design
+lets integration tests in `tests/` import the library as `polar_bear_rig_hft::` without
+needing a separate workspace.
+
+The five top-level modules map directly to the pipeline stages:
+
+```
+src/lib.rs
+  ├── pev      Plan → Execute → Verify loop (LLM-driven)
+  ├── sor      Smart Order Routing (concurrent DEX comparison)
+  ├── onchain  On-chain execution (Jupiter swap, SignerContext)
+  ├── avm      AVM benchmark + Reactor audit log
+  └── config   Runtime configuration from environment variables
 ```
 
 ---
 
-## Module dependency graph
+## Full Pipeline Data Flow
 
-```text
-main.rs  ──uses──►  pev, sor, onchain, avm, config
-
-pev::mod      ──►  plan, execute, verify
-plan          ──►  config (skip_llm gate), rig-core/anthropic (live path only)
-execute       ──►  config (skip_llm gate), rig-core/anthropic (live path only)
-verify        ──►  config (skip_llm gate), rig-core/anthropic (live path only)
-
-sor::mod      ──►  router  ──►  tokio::join!, tracing
-
-onchain::mod  ──►  signer  ──►  solana-sdk, tokio::task_local!
-              ──►  jupiter ──►  sor::router::Route, rand
-
-avm::mod      ──►  benchmark  ──►  std::time, tracing
-              ──►  reactor    ──►  onchain::jupiter::SwapResult, sor::router::Route
+```
+  CLI (main.rs)
+  clap Args { mode, pair, amount, skip_llm, live }
+       │
+       ▼
+  config::Config::from_env()
+  { anthropic_api_key, skip_llm, solana_rpc_url, solana_private_key, dry_run }
+       │
+       │  Mode::Full
+       ├──────────────────────────────────────────────────────────────────────┐
+       │                                                                      │
+       ▼                                                                      │
+  ┌─────────────────────────────────────────────────────┐                    │
+  │  PEV Loop  pev::run(cfg, pair, amount)               │                    │
+  │                                                      │                    │
+  │  1. plan::decompose()                                │                    │
+  │     skip_llm=true  → default_tasks() [4 tasks]      │                    │
+  │     skip_llm=false → claude-haiku-4-5 via HTTP      │                    │
+  │     output: Vec<TradeTask>                           │                    │
+  │                                                      │                    │
+  │  2. for each task:                                   │                    │
+  │     execute::run_task()                              │                    │
+  │       skip_llm=true  → stub_output()                │                    │
+  │       skip_llm=false → claude-sonnet-4-6 via HTTP   │                    │
+  │       output: ExecuteOutput { result, confidence,   │                    │
+  │               reasoning, tool_calls }               │                    │
+  │                                                      │                    │
+  │     verify::score()                                  │                    │
+  │       skip_llm=true  → (0.90, "stub...", true)      │                    │
+  │       skip_llm=false → claude-haiku-4-5 via HTTP    │                    │
+  │       pass if score >= 0.80                          │                    │
+  │       on fail: retry up to 2× with feedback         │                    │
+  │                                                      │                    │
+  │  output: PEVResult { tasks, outputs,                 │                    │
+  │           verify_score, passed, feedback, retries } │                    │
+  └──────────────────┬──────────────────────────────────┘                    │
+                     │                                                        │
+                     ▼                                                        │
+  ┌─────────────────────────────────────────────────────┐                    │
+  │  SOR  sor::best_route(pair, amount)                  │                    │
+  │                                                      │                    │
+  │  tokio::join!(                                       │                    │
+  │    query_raydium → Route { Raydium, 143.52, 25 bps} │                    │
+  │    query_orca    → Route { Orca,    143.48, 30 bps} │                    │
+  │    query_serum   → Route { Serum,   143.61, 20 bps} │                    │
+  │  )                                                   │                    │
+  │  sort by: price × (1 + fee_bps/10_000)              │                    │
+  │  output: Route (cheapest effective cost)             │                    │
+  └──────────────────┬──────────────────────────────────┘                    │
+                     │                                                        │
+                     ▼                                                        │
+  ┌─────────────────────────────────────────────────────┐                    │
+  │  On-chain  onchain::execute_swap(cfg, route, live)   │                    │
+  │                                                      │                    │
+  │  LocalSolanaSigner::from_env()                       │                    │
+  │  with_signer(signer, || async {                      │                    │
+  │    jupiter::simulate_swap(route, amount, dry_run)    │                    │
+  │    → SwapResult {                                    │                    │
+  │        simulated_sig: "SIM_<16-hex>",               │                    │
+  │        input_amount, output_amount, fee_paid,        │                    │
+  │        is_dry_run: true                              │                    │
+  │      }                                               │                    │
+  │  })                                                  │                    │
+  └──────────────────┬──────────────────────────────────┘                    │
+                     │                                                        │
+                     ▼                                                        │
+  ┌─────────────────────────────────────────────────────┐                    │
+  │  AVM  avm::audit_log(route, swap_result)             │                    │
+  │                                                      │                    │
+  │  reactor::emit_audit_log()                           │                    │
+  │  → INFO logs: STATE BEFORE / EXECUTION / STATE AFTER│                    │
+  └─────────────────────────────────────────────────────┘                    │
+                                                                              │
+  Mode::Pev    → pev::run() only ◄──────────────────────────────────────────┘
+  Mode::Sor    → sor::best_route() only
+  Mode::Signer → onchain::demo_signer() only
+  Mode::Reactor → avm::run_benchmark() only
 ```
 
 ---
 
-## Full data-flow
+## Module Map
 
-```text
-cargo run -- --mode full --pair SOL/USDC --amount 1.0
+### `src/config.rs`
 
-Step 1: Config::from_env()
-        reads ANTHROPIC_API_KEY (optional), SKIP_LLM, SOLANA_RPC_URL, DRY_RUN
-        sets skip_llm=true when key is absent or SKIP_LLM=1
-        main.rs sets skip_llm=true when --skip-llm flag is passed
+Single `Config` struct populated by `Config::from_env()`. Infallible - every
+variable has a safe default. `skip_llm` is set automatically when
+`ANTHROPIC_API_KEY` is absent.
 
-Step 2: pev::run(&cfg, "SOL/USDC", 1.0)
-        if cfg.skip_llm:
-            plan  → default_tasks() (no network call)
-            exec  → stub_output()   (confidence=0.90)
-            verify→ (0.90, "Stub verification…", true)
-        else:
-            plan::decompose()   →  Vec<TradeTask>  [Haiku; 4 tasks]
-            for each task:
-                execute::run_task()  →  ExecuteOutput   [Sonnet; confidence=0.87]
-                verify::score()      →  (f64, String, bool)   [Haiku]
-                if score < 0.80 → retry (max 2×)
-        returns PEVResult { verify_score, passed, retries, ... }
+```
+Config
+  anthropic_api_key : String    (empty → skip_llm = true)
+  skip_llm          : bool      (true → all PEV stubs active)
+  solana_rpc_url    : String    (default: devnet)
+  solana_private_key: String    (default: DEMO_KEY_PLACEHOLDER)
+  dry_run           : bool      (default: true)
+```
 
-Step 3: sor::best_route("SOL/USDC", 1.0)
-        ├── query_raydium() ─┐
-        ├── query_orca()    ─┼── tokio::join! (concurrent)
-        └── query_serum()   ─┘
-        sort by: price × (1 + fee_bps / 10_000)
-        returns Route { venue, effective_price, fee_bps, latency_ms }
+### `src/pev/`
 
-Step 4: onchain::execute_swap(&cfg, &route, live=false)
-        LocalSolanaSigner::from_env()
-        with_signer(signer, || async {
-            jupiter::simulate_swap(&route, 1.0, dry_run=true)
-            → SwapResult { simulated_sig, output_amount, fee_paid, ... }
-        })
+| File | Responsibility |
+|---|---|
+| `mod.rs` | Orchestrator loop; `MAX_RETRIES = 2`; retry with feedback injection |
+| `types.rs` | `TradeTask`, `TradeAction` (4 variants), `ExecuteOutput`, `PEVResult` |
+| `plan.rs` | Haiku decomposition; JSON-only preamble; `default_tasks_pub()` fallback |
+| `execute.rs` | Sonnet execution; `action_tool_calls()` mapping; stub output |
+| `verify.rs` | Haiku scoring; `PASS_THRESHOLD = 0.80`; JSON `{score, feedback}` response |
 
-Step 5: avm::audit_log(&route, &swap_result)
-        reactor::emit_audit_log() → framed INFO tracing block
+### `src/sor/`
+
+| File | Responsibility |
+|---|---|
+| `mod.rs` | `pub use router::best_route` re-export |
+| `router.rs` | `tokio::join!` fan-out; cost sort; `Route` struct; wall-clock latency |
+| `raydium.rs` | Stub adapter (future Raydium CLMM SDK) |
+| `orca.rs` | Stub adapter (future Orca Whirlpool SDK) |
+| `serum.rs` | Stub adapter (future OpenBook CLOB SDK) |
+
+### `src/onchain/`
+
+| File | Responsibility |
+|---|---|
+| `mod.rs` | `execute_swap()`; `demo_signer()` |
+| `signer.rs` | `LocalSolanaSigner`; `with_signer()`; `tokio::task_local! CURRENT_SIGNER` |
+| `jupiter.rs` | `simulate_swap()`; `SwapResult`; `SIM_` prefix dry-run signature |
+| `balance.rs` | Stub - future `sol_balance` / `token_balance` helpers |
+| `types.rs` | Stub - future `Lamports`, `TokenAmount`, `TxStatus` newtypes |
+
+### `src/avm/`
+
+| File | Responsibility |
+|---|---|
+| `mod.rs` | `run_benchmark()`; `audit_log()` public API |
+| `benchmark.rs` | 10 000-iteration AVM JIT vs EVM benchmark; logs ns/op and speedup |
+| `reactor.rs` | `emit_audit_log()` - 3-phase structured trace at `INFO` level |
+
+---
+
+## Crate Dependency Graph (key edges)
+
+```
+polar-bear-rig-hft
+  ├── rig-core ^0.36
+  │     └── providers::anthropic  (claude-haiku-4-5, claude-sonnet-4-6)
+  ├── tokio ^1 (full)
+  ├── solana-sdk ^3 ── solana-client ^3 ── spl-token ^9
+  │     └── ed25519-dalek ^2 (Solana 3.x; resolves the v1/v2 semver conflict)
+  ├── reqwest ^0.13 (rustls - no OpenSSL)
+  ├── clap ^4 (derive)
+  ├── tracing ^0.1 + tracing-subscriber ^0.3
+  ├── serde ^1 + serde_json ^1
+  ├── anyhow ^1 + thiserror ^2
+  ├── dotenvy ^0.15
+  ├── ed25519-dalek ^2 + k256 ^0.13 (direct crypto deps)
+  └── rand ^0.8 (simulated-sig hex generation)
 ```
 
 ---
 
-## Why lib + bin targets?
+## Key Architectural Decisions
 
-Tests in `tests/` compile as independent crates. They cannot use `crate::` to reach into a
-`[[bin]]` target - `crate::` inside a test file refers to the test crate itself. By having
-`src/lib.rs` re-export all five modules, tests use `polar_bear_rig_hft::pev::plan::default_tasks_pub(...)`.
-This split was introduced as **Fix 10**.
-
----
-
-## Canonical rig-core 0.36 client pattern (Fixes 15–18)
-
-All three PEV files follow this pattern in the live LLM path:
-
-```rust
-use rig::{
-    client::CompletionClient,
-    // client::ProviderClient,   // kept as a commented reminder; not currently needed
-    completion::Prompt,
-    providers::anthropic,
-};
-
-// Fix 15: Client::new() is fallible in 0.36+ - must propagate with ?
-let client = anthropic::Client::new(&cfg.anthropic_api_key)?;
-
-// CompletionClient provides .agent()
-let agent = client
-    .agent("claude-haiku-4-5")
-    .preamble(PREAMBLE)
-    .build();
-
-let response = agent.prompt(&prompt).await?;
-```
-
-`ProviderClient` is documented as required (Fix 18) but is currently commented out in all
-three files. `CompletionClient` alone resolves `.agent()` in the currently resolved
-rig-core version. If a rig-core upgrade reinstates the `E0599` error, uncomment
-`client::ProviderClient` in `plan.rs`, `execute.rs`, and `verify.rs`.
+| Decision | Rationale |
+|---|---|
+| Single crate, dual target (lib + bin) | Integration tests in `tests/` need `polar_bear_rig_hft::` prefix; a lib target is mandatory |
+| Rust 2024 edition + MSRV 1.93.1 | Matches rig upstream; edition 2024 unlocks `r"..."` raw literals |
+| `CompletionClient` in every PEV `use` block | rig-core ≥ 0.36: `.agent()` is a trait method, not inherent; must be in scope |
+| `Client::new(&key)?` - no `Arc` wrapper | `Client::new` is fallible in 0.36+; `Arc<Result<…>>` hides the error and breaks method resolution |
+| `tokio::task_local!` for SignerContext | Zero-locking keypair isolation per async task; mirrors `rig-onchain-kit` design |
+| `//` not `///` on `task_local!` macro site | `rustdoc` cannot attach doc attributes to macro invocations - triggers `unused_doc_comments` lint |
+| `CARGO_INCREMENTAL=0` for release | Required when `lto = true`; incremental and LTO are incompatible |
+| Fallback route in SOR | Pipeline never blocked by transient venue failures |
+| `#[ignore]` on live tests | Keeps CI green when `ANTHROPIC_API_KEY` is absent |

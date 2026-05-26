@@ -1,79 +1,221 @@
 # PEV Loop - Plan → Execute → Verify
 
-The PEV loop is the core agentic governance pattern. It provides **statefully supervised,
-multi-step execution** with automatic retry and verifier-feedback injection, enabling
-production-grade agentic web workflows across Solana DeFi.
+The PEV loop is the agentic governance layer at the centre of the platform. Every trade
+decision passes through three phases - Plan, Execute, Verify - before any capital is
+committed. The orchestrator in `src/pev/mod.rs` manages retries, feedback injection, and
+the aggregated result.
 
 ---
 
-## Overview
+## High-Level Flow
 
-```text
-┌────────┐     ┌─────────┐     ┌────────┐
-│  PLAN  │────►│ EXECUTE │────►│ VERIFY │
-│ Haiku  │     │ Sonnet  │     │ Haiku  │
-└────────┘     └─────────┘     └───┬────┘
-                   ▲               │ score < 0.80
-                   └───────────────┘  retry × MAX_RETRIES (2)
+```
+pev::run(cfg, "SOL/USDC", 1.0)
+     │
+     ├─ PLAN  ──  claude-haiku-4-5  ──►  Vec<TradeTask>  (4 tasks)
+     │                                        │
+     │            ┌───────────────────────────┤
+     │            │  for each TradeTask:      │
+     │            │                           │
+     │            ├─ EXECUTE  ──  claude-sonnet-4-6  ──►  ExecuteOutput
+     │            │                           │
+     │            ├─ VERIFY   ──  claude-haiku-4-5   ──►  (score, feedback, passed)
+     │            │               pass if score >= 0.80
+     │            │               retry up to 2× on fail (inject feedback)
+     │            └───────────────────────────┘
+     │
+     └─►  PEVResult { tasks, outputs, verify_score, passed, feedback, retries }
 ```
 
-**Cost model:** Haiku handles cheap Plan and Verify work; Sonnet is reserved for the
-reasoning-heavy Execute phase. This cuts LLM cost by ~60–70% vs. an all-Sonnet pipeline.
+---
 
-**Offline stub mode:** when `cfg.skip_llm` is `true` (key absent, `SKIP_LLM=1`, or
-`--skip-llm` passed), all three phases return deterministic results immediately with no
-network call. The pipeline always completes and always passes.
+## Model Selection
+
+| Phase | Model | Why |
+|---|---|---|
+| **Plan** | `claude-haiku-4-5` | Cheapest Anthropic model; structured decomposition is low-complexity |
+| **Execute** | `claude-sonnet-4-6` | Most capable reasoning and tool-use model; confined to this phase |
+| **Verify** | `claude-haiku-4-5` | Scoring a result against explicit criteria is low-complexity |
+
+This **tiered cost model** cuts LLM cost by roughly 60–70 % compared with an all-Sonnet
+pipeline. Sonnet is invoked only for the one phase that genuinely requires multi-step
+reasoning.
+
+---
+
+## Phase 1 - PLAN (`src/pev/plan.rs`)
+
+**System preamble** sent to Haiku:
+
+```
+You are the PLAN agent in a PEV (Plan-Execute-Verify) HFT pipeline.
+Your role: decompose a trade task into a list of atomic sub-tasks.
+Each sub-task must have: id, pair, amount, action, and acceptance_criteria.
+Return ONLY a JSON array of TradeTask objects. No prose. No markdown.
+Actions must be one of: analyse_market, select_route, validate_slippage,
+simulate_execution.
+```
+
+**Live path:** Calls Haiku via `rig-core`; strips accidental Markdown fences before
+`serde_json::from_str`. On parse failure falls back to `default_tasks()` - the pipeline
+is never blocked by a malformed response.
+
+**Stub path** (`skip_llm = true`): Returns `default_tasks()` immediately.
+
+### Default Tasks
+
+| Task ID | `TradeAction` | Acceptance Criteria |
+|---|---|---|
+| `T001` | `analyse_market` | "Market data retrieved" |
+| `T002` | `select_route` | "Best DEX venue selected" |
+| `T003` | `validate_slippage` | "Slippage within 0.5% tolerance" |
+| `T004` | `simulate_execution` | "Dry-run swap simulation logged" |
+
+`default_tasks_pub(pair, amount)` is the public alias used by integration tests.
+
+---
+
+## Phase 2 - EXECUTE (`src/pev/execute.rs`)
+
+**System preamble** sent to Sonnet:
+
+```
+You are the EXECUTE agent in a PEV HFT pipeline running on Rig (ARC).
+You receive a single TradeTask and must complete it using available tools.
+Think step-by-step. Call the appropriate tool. Return a concise result string.
+```
+
+**Prompt structure:**
+
+```
+Task ID: T002
+Action: SelectRoute
+Pair: SOL/USDC
+Amount: 1.0 SOL
+Acceptance criteria: ["Best DEX venue selected"]
+Execute this task now.
+```
+
+**Tool call mapping** (simulated in demo; real `rig::tool::Tool` implementations in
+production):
+
+| `TradeAction` | Tool calls |
+|---|---|
+| `analyse_market` | `fetch_price_feed(SOL/USDC)` |
+| `select_route` | `query_raydium_pool()`, `query_orca_pool()` |
+| `validate_slippage` | `calculate_slippage(amount)` |
+| `simulate_execution` | `jupiter_swap_dry_run()` |
+
+**Output** (`ExecuteOutput`):
+
+```rust
+ExecuteOutput {
+    task_id:    "T002",
+    result:     "<Sonnet response>",
+    confidence: 0.87,          // fixed in demo; parsed from LLM in production
+    reasoning:  "<same>",
+    tool_calls: ["query_raydium_pool()", "query_orca_pool()"],
+}
+```
+
+**Stub output** (`skip_llm = true`): `confidence = 0.90`; result is prefixed `[STUB]`.
+
+---
+
+## Phase 3 - VERIFY (`src/pev/verify.rs`)
+
+**System preamble** sent to Haiku:
+
+```
+You are the VERIFY agent in a PEV HFT pipeline.
+Given a task's acceptance criteria and the execution output, score the result.
+Return ONLY a JSON object: {"score": 0.00-1.00, "feedback": "one sentence"}
+Score >= 0.80 means pass. Be strict. Check every criterion.
+```
+
+**Response format:**
+
+```json
+{"score": 0.92, "feedback": "All four criteria satisfied; price feed confirmed."}
+```
+
+On parse failure the verifier falls back to `(0.85, "All criteria met", true)` so a
+transient formatting error does not halt the pipeline.
+
+**Stub output** (`skip_llm = true`): `(0.90, "Stub verification: all criteria assumed met (skip_llm=true)", true)`
 
 ---
 
 ## Constants
 
 ```rust
-// src/pev/mod.rs
-pub const MAX_RETRIES: u32 = 2;
-
-// src/pev/verify.rs
 pub const PASS_THRESHOLD: f64 = 0.80;
+pub const MAX_RETRIES: u32    = 2;
 ```
 
 ---
 
-## Types (`src/pev/types.rs`)
+## Retry Logic
+
+```
+for each task:
+    retries = 0
+    loop:
+        output  = execute::run_task(cfg, task)
+        (score, feedback, passed) = verify::score(cfg, task, output)
+        
+        if passed:
+            store output; break
+        
+        retries += 1
+        if retries > MAX_RETRIES:
+            warn and store output; break
+        
+        // inject feedback into next Execute attempt
+        warn(score, feedback, "retrying with error context injected")
+```
+
+On retry the verifier's feedback string is available to the orchestrator for
+context injection into the next Execute prompt (production wiring; the demo
+logs it at `WARN` level and retries transparently).
+
+---
+
+## Data Types
 
 ### `TradeTask`
 
-One atomic unit of work. The planner always produces exactly **four** per trade request.
-
 ```rust
 pub struct TradeTask {
-    pub id: String,                        // e.g. "T001"
-    pub pair: String,                      // e.g. "SOL/USDC"
-    pub amount: f64,
-    pub action: TradeAction,
-    pub acceptance_criteria: Vec<String>,
+    pub id:                   String,       // e.g. "T001"
+    pub pair:                 String,       // e.g. "SOL/USDC"
+    pub amount:               f64,
+    pub action:               TradeAction,
+    pub acceptance_criteria:  Vec<String>,
 }
 ```
 
 ### `TradeAction`
 
-Serialises to/from `snake_case` for LLM compatibility:
-
-| Variant | JSON | Purpose |
-|---|---|---|
-| `AnalyseMarket` | `"analyse_market"` | Fetch and interpret market data |
-| `SelectRoute` | `"select_route"` | Query venues and choose execution path |
-| `ValidateSlippage` | `"validate_slippage"` | Confirm slippage within tolerance |
-| `SimulateExecution` | `"simulate_execution"` | Dry-run swap and record result |
+```rust
+#[serde(rename_all = "snake_case")]
+pub enum TradeAction {
+    AnalyseMarket,      // serialises as "analyse_market"
+    SelectRoute,        // serialises as "select_route"
+    ValidateSlippage,   // serialises as "validate_slippage"
+    SimulateExecution,  // serialises as "simulate_execution"
+}
+```
 
 ### `ExecuteOutput`
 
 ```rust
 pub struct ExecuteOutput {
-    pub task_id: String,
-    pub result: String,          // raw LLM text (live) or stub string
-    pub confidence: f64,         // 0.87 in live mode; 0.90 in stub mode
-    pub reasoning: String,
-    pub tool_calls: Vec<String>, // e.g. ["fetch_price_feed(SOL/USDC)"]
+    pub task_id:    String,
+    pub result:     String,
+    pub confidence: f64,
+    pub reasoning:  String,
+    pub tool_calls: Vec<String>,
 }
 ```
 
@@ -81,147 +223,47 @@ pub struct ExecuteOutput {
 
 ```rust
 pub struct PEVResult {
-    pub tasks: Vec<TradeTask>,
-    pub outputs: Vec<ExecuteOutput>,
-    pub verify_score: f64,   // score of last task [0.00, 1.00]
-    pub passed: bool,        // verify_score >= PASS_THRESHOLD
-    pub feedback: String,    // verifier feedback on final task
-    pub retries: u32,        // total retries across all tasks
+    pub tasks:        Vec<TradeTask>,
+    pub outputs:      Vec<ExecuteOutput>,
+    pub verify_score: f64,
+    pub passed:       bool,
+    pub feedback:     String,
+    pub retries:      u32,
 }
 ```
 
 ---
 
-## Phase 1 - PLAN (`src/pev/plan.rs`)
+## rig-core 0.36 Import Requirements
 
-**Model:** `claude-haiku-4-5`
-
-**Stub path (`cfg.skip_llm = true`):** returns `default_tasks()` immediately with no
-network call. `default_tasks_pub` exposes this path for tests.
-
-**Live path:** sends `PLAN_PREAMBLE` + a prompt containing pair and amount to Haiku.
-Strips any accidental Markdown fences from the response before deserialising JSON.
-Falls back to `default_tasks()` on parse error so the pipeline is never blocked.
+All three PEV files require **both** traits in scope for `.agent()` to resolve:
 
 ```rust
-pub async fn decompose(cfg: &Config, pair: &str, amount: f64) -> Result<Vec<TradeTask>>
-pub fn default_tasks_pub(pair: &str, amount: f64) -> Vec<TradeTask>  // stub/test alias
+use rig::{
+    client::CompletionClient,
+    // client::ProviderClient,   // uncomment if E0599 reappears
+    completion::Prompt,
+    providers::anthropic,
+};
 ```
 
-System preamble (abbreviated):
-```text
-You are the PLAN agent in a PEV (Plan-Execute-Verify) HFT pipeline.
-Decompose a trade task into a list of atomic sub-tasks.
-Return ONLY a JSON array of TradeTask objects. No prose. No markdown.
-```
+`CompletionClient` provides the `.agent()` builder method. `ProviderClient` is required
+by the provider-client pattern in rig-core ≥ 0.36. Omitting either causes
+`E0599: no method named 'agent'` even though the type implements both traits. See
+[Bug Fixes #16–18](Bug-Fixes-and-Build-History#fix-16--fix-18).
 
 ---
 
-## Phase 2 - EXECUTE (`src/pev/execute.rs`)
+## Offline / Stub Mode
 
-**Model:** `claude-sonnet-4-6`
+Stub mode is active when `Config::skip_llm == true`. This is set automatically when
+`ANTHROPIC_API_KEY` is absent, or explicitly via `SKIP_LLM=1` / `--skip-llm`.
 
-**Stub path (`cfg.skip_llm = true`):** returns `stub_output(task)` with a descriptive
-result string and `confidence = 0.90`. No network call.
-
-**Live path:** sends task fields to Sonnet; maps each `TradeAction` to its canonical
-tool-call names for the audit log. `confidence` is fixed at `0.87` in the demo
-(production: parse from LLM response).
-
-**Simulated tool call mapping** (real `rig::tool::Tool` in production):
-
-| `TradeAction` | Tool calls emitted |
+| Phase | Stub behaviour |
 |---|---|
-| `AnalyseMarket` | `fetch_price_feed(SOL/USDC)` |
-| `SelectRoute` | `query_raydium_pool()`, `query_orca_pool()` |
-| `ValidateSlippage` | `calculate_slippage(amount)` |
-| `SimulateExecution` | `jupiter_swap_dry_run()` |
+| Plan | Returns `default_tasks()` - the four canonical tasks for any pair/amount |
+| Execute | Returns `ExecuteOutput` with `[STUB]` prefix; `confidence = 0.90` |
+| Verify | Returns `(0.90, "Stub verification: all criteria assumed met", true)` |
 
-```rust
-pub async fn run_task(cfg: &Config, task: &TradeTask) -> Result<ExecuteOutput>
-```
-
----
-
-## Phase 3 - VERIFY (`src/pev/verify.rs`)
-
-**Model:** `claude-haiku-4-5`
-
-**Stub path (`cfg.skip_llm = true`):** returns `(0.90, "Stub verification: all criteria
-assumed met (skip_llm=true)", true)` immediately. Always passes.
-
-**Live path:** sends acceptance criteria and execution result to Haiku. Expected response:
-`{"score": 0.00-1.00, "feedback": "one sentence"}`.
-Fallback on JSON parse error: `(0.85, "All criteria met", true)` - never blocks pipeline.
-
-```rust
-pub async fn score(
-    cfg: &Config,
-    task: &TradeTask,
-    output: &ExecuteOutput,
-) -> Result<(f64, String, bool)>   // (score, feedback, passed)
-```
-
----
-
-## Orchestrator (`src/pev/mod.rs`)
-
-```rust
-pub async fn run(cfg: &Config, pair: &str, amount: f64) -> Result<PEVResult>
-```
-
-**Retry loop per task:**
-1. `execute::run_task()` - call Sonnet (or stub)
-2. `verify::score()` - score output with Haiku (or stub)
-3. If `passed == false` and `retries < MAX_RETRIES` → back to step 1 with injected feedback
-4. If `retries >= MAX_RETRIES` → accept output, move to next task
-
----
-
-## Running PEV in isolation
-
-```text
-# Offline stub mode (no API key needed):
-cargo run --release -- --mode pev --skip-llm
-
-# Live LLM mode:
-cargo run --release -- --mode pev --pair SOL/USDC --amount 1.0
-```
-
----
-
-## Tests
-
-`tests/test_pev_loop.rs` - no API key required (10 tests):
-
-**Config tests:**
-
-| Test | Asserts |
-|---|---|
-| `test_config_from_env_succeeds_without_key` | `from_env()` never returns `Err`; `skip_llm == !has_api_key()` |
-| `test_config_has_api_key_empty` | empty key → `has_api_key() == false` |
-| `test_config_has_api_key_present` | non-empty key → `has_api_key() == true` |
-
-**Stub-mode async tests:**
-
-| Test | Asserts |
-|---|---|
-| `test_pev_run_stub_mode_passes` | full loop with `skip_llm=true` → `passed=true`, 4 tasks, 4 outputs |
-| `test_plan_decompose_stub_mode` | `decompose()` stub returns 4 tasks; amount preserved |
-| `test_verify_score_stub_mode` | stub score ≥ `PASS_THRESHOLD`; feedback mentions "stub" |
-
-**Unit tests:**
-
-| Test | Asserts |
-|---|---|
-| `test_plan_default_tasks_count` | exactly 4 tasks returned |
-| `test_verify_pass_threshold` | `PASS_THRESHOLD == 0.80` |
-| `test_trade_task_serialization` | `TradeTask` round-trips through JSON |
-| `test_execute_output_tool_calls` | `tool_calls` is populated |
-
-`tests/providers/anthropic.rs` - live, gated with `#[ignore]`:
-
-| Test | Asserts |
-|---|---|
-| `test_live_plan_decomposes_four_tasks` | Haiku returns 4 tasks with correct pair and amount |
-| `test_live_pev_loop_passes` | full loop passes with score ≥ 0.80 |
+The stub path always passes (score 0.90 > PASS_THRESHOLD 0.80), so the full pipeline
+completes deterministically in offline mode with no API calls and no network dependency.

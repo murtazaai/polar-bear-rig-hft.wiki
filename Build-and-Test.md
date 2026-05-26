@@ -4,36 +4,40 @@
 
 ## Prerequisites
 
-| Requirement | Version | Notes |
+| Requirement | Version | Install |
 |---|---|---|
-| Rust stable | >= 1.93.1 (MSRV) | `rustup update stable` |
-| `rustfmt` | bundled | `rustup component add rustfmt` |
-| `clippy` | bundled | `rustup component add clippy` |
+| Rust stable toolchain | ≥ 1.93.1 (MSRV) | `rustup update stable` |
+| `rustfmt` | bundled with toolchain | `rustup component add rustfmt` |
+| `clippy` | bundled with toolchain | `rustup component add clippy` |
 | `ANTHROPIC_API_KEY` | - | Optional. Absent → offline stub mode. Required only for `#[ignore]` live tests. |
 
 ---
 
-## Setup
+## Quick Start
 
-```text
+```bash
 git clone https://github.com/murtazaai/polar-bear-rig-hft
 cd polar-bear-rig-hft
 cp .env.example .env
 # Optional: set ANTHROPIC_API_KEY=sk-ant-... for live LLM execution
+
+cargo build --release
+cargo run --release -- --mode full --skip-llm   # offline stub, no key needed
 ```
 
 ---
 
 ## Building
 
-```text
-cargo clean                  # remove target/ directory
-cargo build                  # debug build
-cargo build --release        # optimised - required for meaningful benchmark timing
-cargo check                  # type-check only; no linking
+```bash
+cargo build                  # debug build  (CARGO_INCREMENTAL=1)
+cargo build --release        # optimised build  (required for benchmarks)
+cargo check --all-targets    # type-check only, no linking  (fastest feedback)
+cargo clean                  # remove target/
 ```
 
-**Release profile (`Cargo.toml`):**
+**Release profile** (`Cargo.toml`):
+
 ```toml
 [profile.release]
 opt-level     = 3
@@ -43,142 +47,150 @@ panic         = "abort"
 strip         = "debuginfo"
 ```
 
+> Set `CARGO_INCREMENTAL=0` for release builds - incremental compilation is
+> incompatible with `lto = true`. The Zed release build task already sets this.
+
 ---
 
-## Tests
+## Offline Stub Mode and `cargo test`
 
-All tests in `tests/*.rs` are fully deterministic and pass with or without a live API key.
-Offline stub mode is activated automatically when `ANTHROPIC_API_KEY` is absent.
-
-```text
-cargo test                                          # all deterministic tests
-SKIP_LLM=1 cargo test                               # explicit offline mode
-cargo test -- --nocapture                           # with log output
-cargo test --test test_avm_benchmark                # single file
-cargo test --test test_pev_loop                     # single file
-cargo test --test test_signer_context               # single file
-cargo test --test test_sor                          # single file
-cargo test --test test_sor test_best_route_returns_known_venue   # single function
-```
-
-### Offline / Stub Mode and `cargo test`
-
-Stub mode is activated by any of the following - whichever is most convenient:
+All tests pass without an API key. Stub mode is activated by any of these:
 
 | Method | When to use |
 |---|---|
-| Leave `ANTHROPIC_API_KEY` blank in `.env` | Default; no key provisioned |
+| Leave `ANTHROPIC_API_KEY` blank in `.env` | Default - no key provisioned |
 | `SKIP_LLM=1 cargo test` | Force stub for a single test run |
-| `SKIP_LLM=1` set in `.env` | Always-on for a whole project checkout |
-| `--skip-llm` CLI flag | Binary runs only (see below) |
+| `SKIP_LLM=1` in `.env` | Always-on for a whole checkout |
 
-> **Important:** `--skip-llm` belongs to the compiled binary's `clap` parser.
-> Never pass it after `--` in a `cargo test` invocation - the test harness
-> will reject it with an *unrecognised option* error:
+> **Critical:** `--skip-llm` belongs to the compiled binary's `clap` parser.
+> **Never** pass it after `--` in a `cargo test` command:
 >
-> ```text
+> ```bash
 > cargo test -- --skip-llm   # ✗ WRONG - test harness rejects it
 > SKIP_LLM=1 cargo test      # ✓ correct
 > ```
->
-> The Zed task definitions in `.zed/tasks.json` and `.zed/debug.json` already
-> inject `SKIP_LLM=1` as an environment variable for every test task.
 
-**Live provider tests** (API key required, skipped in CI):
-```text
+---
+
+## Test Commands
+
+```bash
+# All deterministic tests (no API key needed)
+cargo test
+SKIP_LLM=1 cargo test                          # explicit offline mode
+cargo test -- --nocapture                      # with log output to stdout
+cargo test -- --test-threads=8                 # parallel (default)
+cargo test -- --nocapture --test-threads=1     # verbose, serial
+
+# Single integration test files
+cargo test --test test_avm_benchmark
+cargo test --test test_pev_loop
+cargo test --test test_signer_context
+cargo test --test test_sor
+
+# Single test function
+cargo test --test test_sor test_best_route_returns_known_venue
+
+# Library unit tests only
+cargo test --lib
+
+# Live provider tests (API key required, #[ignore] in CI)
 ANTHROPIC_API_KEY=sk-ant-... \
     cargo test --test providers -- --ignored --test-threads=1
 ```
 
-Use `--test-threads=1` to avoid concurrent API calls hitting rate limits.
+Use `--test-threads=1` for live provider tests to avoid concurrent API calls hitting
+rate limits.
 
 ---
 
-## Full test inventory
+## Full Test Inventory
 
-### `tests/test_pev_loop.rs` - unit + async, no API key (10 tests)
+### `tests/test_pev_loop.rs` - 10 tests (unit + stub integration)
 
-**Config tests:**
-
-| Test | Kind | Asserts |
+| Test | Kind | What it asserts |
 |---|---|---|
 | `test_config_from_env_succeeds_without_key` | unit | `from_env()` never returns `Err`; `skip_llm == !has_api_key()` |
 | `test_config_has_api_key_empty` | unit | empty key → `has_api_key() == false` |
 | `test_config_has_api_key_present` | unit | non-empty key → `has_api_key() == true` |
-
-**Stub-mode async tests:**
-
-| Test | Kind | Asserts |
-|---|---|---|
-| `test_pev_run_stub_mode_passes` | async | full loop with `skip_llm=true` → `passed=true`, 4 tasks, 4 outputs |
-| `test_plan_decompose_stub_mode` | async | stub returns 4 tasks; amount is preserved |
-| `test_verify_score_stub_mode` | async | stub score ≥ `PASS_THRESHOLD`; feedback contains "stub" |
-
-**Unit tests:**
-
-| Test | Kind | Asserts |
-|---|---|---|
-| `test_plan_default_tasks_count` | unit | 4 tasks returned |
+| `test_pev_run_stub_mode_passes` | async | full loop `skip_llm=true` → `passed=true`; 4 tasks, 4 outputs |
+| `test_plan_decompose_stub_mode` | async | stub returns 4 tasks; amount preserved |
+| `test_verify_score_stub_mode` | async | stub score ≥ 0.80; feedback contains "stub" |
+| `test_plan_default_tasks_count` | unit | `default_tasks_pub` returns exactly 4 tasks |
 | `test_verify_pass_threshold` | unit | `PASS_THRESHOLD == 0.80` |
 | `test_trade_task_serialization` | unit | JSON round-trip preserves pair and action |
-| `test_execute_output_tool_calls` | unit | `tool_calls` populated |
+| `test_execute_output_tool_calls` | unit | `tool_calls` non-empty; references correct tool |
 
-### `tests/test_sor.rs` - async integration, no API key
+### `tests/test_sor.rs` - 3 tests (async integration)
 
-| Test | Asserts |
+| Test | What it asserts |
 |---|---|
-| `test_best_route_returns_known_venue` | venue in {Raydium, Orca, Serum}; price > 0; fee_bps > 0 |
+| `test_best_route_returns_known_venue` | `venue` ∈ {"Raydium", "Orca", "Serum"}; `effective_price > 0`; `fee_bps > 0` |
 | `test_sor_latency_recorded` | `latency_ms > 0` |
-| `test_cost_ordering_lower_fee_wins` | cost formula correct |
+| `test_cost_ordering_lower_fee_wins` | cost formula: lower fee\_bps at equal price → lower effective cost |
 
-### `tests/test_signer_context.rs` - async integration, no API key
+### `tests/test_signer_context.rs` - 2 tests (async integration)
 
-| Test | Asserts |
+| Test | What it asserts |
 |---|---|
 | `test_signer_context_isolation` | 2 concurrent tasks; independent signers; no error |
-| `test_jupiter_dry_run_returns_simulated_sig` | `is_dry_run`, sig starts with `SIM_`, output > 0 |
+| `test_jupiter_dry_run_returns_simulated_sig` | `is_dry_run = true`; sig starts with `"SIM_"`; `output_amount > 0` |
 
-### `tests/test_avm_benchmark.rs` - unit, no API key
+### `tests/test_avm_benchmark.rs` - 1 test (unit)
 
-| Test | Asserts |
+| Test | What it asserts |
 |---|---|
 | `test_benchmark_completes_without_error` | `run_benchmark()` returns `Ok(())` |
 
-### `tests/providers/anthropic.rs` - live, `#[ignore]`
+### `tests/providers/anthropic.rs` - 2 tests (live, `#[ignore]`)
 
-| Test | Asserts |
+| Test | What it asserts |
 |---|---|
 | `test_live_plan_decomposes_four_tasks` | Haiku returns 4 tasks with correct pair and amount |
 | `test_live_pev_loop_passes` | full loop passes with score ≥ 0.80 |
 
-> `test_live_sor_returns_known_venue` was previously in this file. It was moved to
-> `tests/test_sor.rs` as `test_best_route_returns_known_venue` because it does not require
-> an API key.
-
 ---
 
-## Lint, format, docs
+## Lint and Format
 
-```text
-cargo fmt --all                                     # format
-cargo fmt --all -- --check                          # CI format check
-cargo clippy --all-targets -- -D warnings           # lint (CI mode)
-cargo doc --open                                    # browse rustdoc locally
-RUSTDOCFLAGS="--cfg docsrs -D warnings" cargo doc   # CI docs check
+```bash
+# Apply formatting (rustfmt.toml is picked up automatically)
+cargo fmt --all
+
+# CI format check - exits non-zero if any file needs formatting
+cargo fmt --all -- --check
+
+# Lint in CI mode - zero warnings allowed
+cargo clippy --all-targets -- -D warnings
+
+# Auto-fix machine-applicable suggestions
+cargo clippy --all-targets --fix --allow-dirty -- -D warnings
 ```
 
 ---
 
-## Running the binary
+## Documentation
 
-```text
+```bash
+# Open rustdoc in browser (includes private items)
+cargo doc --open --document-private-items
+
+# CI docs check - RUSTDOCFLAGS must be set as an env var
+RUSTDOCFLAGS="--cfg docsrs -D warnings" cargo doc --no-deps
+```
+
+---
+
+## Running the Binary
+
+```bash
 # Full pipeline - offline stub (no API key needed)
 cargo run --release -- --mode full --skip-llm --pair SOL/USDC --amount 1.0
 
-# Full pipeline - live LLM
+# Full pipeline - live LLM (requires ANTHROPIC_API_KEY)
 cargo run --release -- --mode full --pair SOL/USDC --amount 1.0
 
-# Individual subsystems (none require an API key)
+# Individual subsystems (never need an API key)
 cargo run --release -- --mode pev --skip-llm
 cargo run --release -- --mode sor
 cargo run --release -- --mode signer
@@ -190,25 +202,43 @@ cargo run --release -- --help
 
 ---
 
-## CI pipeline (`.github/workflows/ci.yml`)
+## Standalone Examples
 
-Runs on every push and PR to `main`:
-
-1. `rustfmt --check` - enforces code style
-2. `clippy -D warnings` - zero lint warnings allowed
-3. `cargo build --release` - release binary compiles
-4. `cargo test --workspace` - all deterministic tests pass
-5. `cargo doc --no-deps` - documentation compiles without warnings
-6. MSRV check against Rust 1.93.1
+```bash
+# All examples work without an API key
+cargo run --release --example sor_demo         # SOR across 3 venues; prints winning route
+cargo run --release --example signer_demo      # SignerContext isolation across 3 tasks
+cargo run --release --example avm_demo         # AVM vs EVM benchmark (use --release)
+cargo run --release --example jupiter_dry_run  # Jupiter swap + Reactor audit log
+```
 
 ---
 
-## Common errors and resolutions
+## CI Pipeline (`.github/workflows/ci.yml`)
+
+Runs on every push and pull request to `main`:
+
+| Step | Command | Enforces |
+|---|---|---|
+| 1 | `cargo fmt --all -- --check` | Code style per `rustfmt.toml` |
+| 2 | `cargo clippy --all-targets -- -D warnings` | Zero lint warnings per `.clippy.toml` |
+| 3 | `cargo build --release` | Release binary compiles |
+| 4 | `SKIP_LLM=1 cargo test --workspace` | All deterministic tests pass |
+| 5 | `RUSTDOCFLAGS="--cfg docsrs -D warnings" cargo doc` | Docs compile without warnings |
+| 6 | MSRV check | Compiles on Rust 1.93.1 |
+
+---
+
+## Common Build Errors
 
 | Error | Fix |
 |---|---|
-| `rig-core does not have feature "anthropic"` | Remove `features = [...]` (Fix 1) |
-| `ed25519-dalek` version conflict with solana-sdk | Upgrade solana-* to `^3`, spl-token to `^9` (Fix 2) |
-| `reqwest does not have feature "rustls-tls"` | Change to `features = ["json", "rustls"]` (Fixes 12, 13) |
+| `rig-core does not have feature "anthropic"` | Remove `features = [...]` from the `rig-core` dependency in `Cargo.toml` (Fix 1) |
+| `ed25519-dalek` version conflict with `solana-sdk` | Upgrade `solana-*` to `^3`, `spl-token` to `^9` (Fix 2) |
+| `reqwest does not have feature "rustls-tls"` | Change to `features = ["json", "rustls"]` - renamed in reqwest 0.13 (Fix 13) |
 | `no method named 'agent' found for Arc<Result<Client>>` | Drop `Arc::new()`; use `Client::new(&key)?` (Fix 15) |
-| `no method named 'agent' found for Client<AnthropicExt>` | Add `CompletionClient` import; if still failing, uncomment `ProviderClient` (Fixes 16–18) |
+| `no method named 'agent' found for Client<AnthropicExt>` | Add `use rig::client::CompletionClient;` (Fix 16); also add `ProviderClient` if needed (Fix 18) |
+| `error: Unrecognized option: 'skip-llm'` in `cargo test` | Use `SKIP_LLM=1 cargo test`, not `cargo test -- --skip-llm` |
+| Stale `Cargo.lock` resolution errors | `cargo clean && rm Cargo.lock && cargo build` (Fix 3) |
+
+See [Bug Fixes and Build History](Bug-Fixes-and-Build-History) for full root-cause analysis.

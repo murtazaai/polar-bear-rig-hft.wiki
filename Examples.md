@@ -1,128 +1,148 @@
 # Examples
 
-Four standalone runnable examples live in `examples/`. All four run without an
-`ANTHROPIC_API_KEY` - no API account is needed for any of them.
+Four standalone example binaries live in `examples/`. Each is self-contained, requires
+no API key, and is runnable with a single `cargo run --example` command.
 
 ---
 
-## `sor_demo.rs` - Smart Order Routing
+## `sor_demo` - Smart Order Routing
 
-```text
-cargo run --example sor_demo
+**File:** `examples/sor_demo.rs`  
+**API key:** Not required
+
+Queries Raydium, Orca, and Serum concurrently and prints the winning route.
+
+```bash
+cargo run --release --example sor_demo
 ```
 
-Queries all three venues concurrently and prints the winning route:
+**Expected output:**
 
-```text
-┌─────────────────────────────────────┐
-│  SOR Result                         │
-├─────────────────────────────────────┤
-│  Venue:                    Raydium  │
-│  Price:              143.5200 USDC  │
-│  Fee:                      25 bps   │
-│  Eff. cost:          143.8788 USDC  │
-│  Latency:                   14 ms   │
-└─────────────────────────────────────┘
+```
+[SOR] Starting route comparison pair="SOL/USDC" amount=1.0
+[SOR] Best route selected venue="Raydium" price=143.52 fee_bps=25 latency_ms=12
+─────────────────────────────────────
+ SOR Result
+─────────────────────────────────────
+ Venue:         Raydium
+ Price:         143.52 USDC/SOL
+ Fee:           25 bps
+ Price impact:  0.03%
+ Latency:       12 ms
+─────────────────────────────────────
 ```
 
 ---
 
-## `signer_demo.rs` - SignerContext isolation
+## `signer_demo` - SignerContext Isolation
 
-```text
-cargo run --example signer_demo
+**File:** `examples/signer_demo.rs`  
+**API key:** Not required
+
+Spawns three concurrent Tokio tasks. Each task acquires its own `LocalSolanaSigner`
+via `with_signer()` and logs its public key. Demonstrates that `CURRENT_SIGNER` is
+truly task-local - no pubkey leaks between tasks.
+
+```bash
+cargo run --release --example signer_demo
 ```
 
-Spawns three concurrent Tokio tasks; each holds an independent `LocalSolanaSigner` in
-its task-local slot. `Config::from_env()` succeeds unconditionally - no API key or
-special setup is required.
+**Expected output:**
 
-```text
+```
 [SIGNER] Demonstrating SignerContext thread-local isolation
-[SIGNER] Task running in isolated context  task=0  pubkey=7xKX...
-[SIGNER] Task running in isolated context  task=1  pubkey=3mQP...
-[SIGNER] Task running in isolated context  task=2  pubkey=9nFR...
+[SIGNER] Task running in isolated context task=0 pubkey=7xKqR...
+[SIGNER] Task running in isolated context task=1 pubkey=4mHjT...
+[SIGNER] Task running in isolated context task=2 pubkey=9pLsW...
+[SIGNER] Task 0 complete - signer isolated
+[SIGNER] Task 1 complete - signer isolated
+[SIGNER] Task 2 complete - signer isolated
 [SIGNER] All tasks complete. SignerContext isolation verified.
-SignerContext isolation demo complete.
 ```
+
+All three pubkeys are different - each task generated an independent random keypair.
 
 ---
 
-## `avm_demo.rs` - AVM vs EVM benchmark
+## `avm_demo` - AVM vs EVM Benchmark
 
-```text
-cargo run --example avm_demo --release
+**File:** `examples/avm_demo.rs`  
+**API key:** Not required  
+**Important:** Run with `--release` for meaningful timing
+
+Runs 10 000 iterations of both execution engines and reports nanoseconds per operation
+and the speedup factor.
+
+```bash
+cargo run --release --example avm_demo
 ```
 
-Run with `--release` - debug builds disable optimisations and do not reflect real speedups.
+**Expected output (hardware-dependent):**
 
-```text
+```
 [AVM] Starting AVM vs EVM execution benchmark
-[AVM] Benchmark complete - AVM is 9.3x faster than EVM
-      avm_ns_per_op=2  evm_ns_per_op=19  speedup_factor="9.3x"
-AVM benchmark demo complete.
+avm_ns_per_op=2 evm_ns_per_op=18 speedup_factor="9.0x"
+[AVM] Benchmark complete - AVM is 9.0x faster than EVM
 ```
+
+Debug builds omit inlining and heap-allocation optimisations, producing artificially
+similar timings for both engines. The `--release` flag is essential for the results to
+be meaningful.
 
 ---
 
-## `jupiter_dry_run.rs` - Jupiter swap + Reactor audit log
+## `jupiter_dry_run` - Jupiter Swap Simulation + Reactor Audit Log
 
-```text
-cargo run --example jupiter_dry_run
+**File:** `examples/jupiter_dry_run.rs`  
+**API key:** Not required
+
+Runs the full SOR → Jupiter swap simulation → Reactor GUI audit log pipeline without
+any PEV phases. Useful for validating the on-chain execution path in isolation.
+
+```bash
+cargo run --release --example jupiter_dry_run
 ```
 
-Simulates a SOL → USDC swap through Orca, prints the `SwapResult` table, then emits the
-full Reactor GUI audit log:
+**Expected output:**
 
-```text
-┌──────────────────────────────────────────┐
-│  Jupiter Dry-Run Result                  │
-├──────────────────────────────────────────┤
-│  Signature:  SIM_3fa8c1d2e5b07496        │
-│  Input:      1.000000 SOL                │
-│  Output:     143.4800 USDC               │
-│  Fee:        0.003000 SOL                │
-│  Dry run:    true                        │
-└──────────────────────────────────────────┘
-
-── Reactor GUI Audit Log ───────────────────
+```
+[SOR] Best route selected venue="Raydium" price=143.52 fee_bps=25 latency_ms=12
+[JUPITER] Simulating swap venue="Raydium" price=143.52 amount=1.0 dry_run=true
+[JUPITER] Swap simulation complete (DRY RUN) sig="SIM_3f8a21c0b94d5e70"
 [REACTOR GUI] ╔══════════════════════════════════════╗
 [REACTOR GUI] ║  Smart Contract Deployment Audit Log ║
 [REACTOR GUI] ╚══════════════════════════════════════╝
-...
+[REACTOR GUI] Contract: SOR_Executor_v1
+[REACTOR GUI] Network:  Solana Devnet
+[REACTOR GUI] ─── STATE BEFORE ──────────────────────
+[REACTOR GUI] Balance:     1.000000 SOL
+[REACTOR GUI] Pool:        Raydium AMM
+[REACTOR GUI] Price:       $143.5200 USDC/SOL
+[REACTOR GUI] Fee:         25 bps
+[REACTOR GUI] ─── EXECUTION ─────────────────────────
+[REACTOR GUI] Method:      swap(SOL, USDC, 1.0000)
+[REACTOR GUI] Gas est.:    5,000 compute units
+[REACTOR GUI] AVM:         JIT-compiled, 0-overhead execution
+[REACTOR GUI] Sig:         SIM_3f8a21c0b94d5e70
+[REACTOR GUI] Mode:        DRY RUN (simulation)
+[REACTOR GUI] ─── STATE AFTER ───────────────────────
+[REACTOR GUI] Balance:     1.000000 SOL  (143.5200 USDC received)
+[REACTOR GUI] Fee paid:    0.002500 SOL
+[REACTOR GUI] Status:      SUCCESS
+[REACTOR GUI] ╔══════════════════════════════════════╗
 [REACTOR GUI] ║  Audit log complete. Zero errors.    ║
 [REACTOR GUI] ╚══════════════════════════════════════╝
 ```
 
+The `SIM_` signature hex changes on every run (random `u64`).
+
 ---
 
-## Adding a `pev_demo` example (requires API key)
+## Summary
 
-```rust
-// examples/pev_demo.rs
-use anyhow::Result;
-use polar_bear_rig_hft::{config::Config, pev};
-
-#[tokio::main]
-async fn main() -> Result<()> {
-    dotenvy::dotenv().ok();
-    let cfg = Config::from_env()?;
-    let result = pev::run(&cfg, "SOL/USDC", 1.0).await?;
-    println!(
-        "passed={} score={:.2} retries={}",
-        result.passed, result.verify_score, result.retries
-    );
-    Ok(())
-}
-```
-
-```text
-cargo run --example pev_demo
-```
-
-Or run in offline stub mode without a key:
-
-```text
-# Force stub mode via environment variable
-SKIP_LLM=1 cargo run --example pev_demo
-```
+| Example | API key | Release recommended | What it exercises |
+|---|---|---|---|
+| `sor_demo` | No | No | SOR fan-out, cost ranking, Route struct |
+| `signer_demo` | No | No | `task_local!` isolation, `with_signer()` |
+| `avm_demo` | No | **Yes** | AVM benchmark timing, speedup ratio |
+| `jupiter_dry_run` | No | No | SOR → Jupiter → Reactor audit log |

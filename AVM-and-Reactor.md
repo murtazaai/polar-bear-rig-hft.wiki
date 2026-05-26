@@ -1,118 +1,174 @@
 # AVM and Reactor
 
-The `avm` module demonstrates the performance and auditability story of the Agave Virtual
-Machine inside the HFT platform through two focused sub-modules.
+The `avm` module provides two complementary capabilities: a micro-benchmark that
+demonstrates the throughput advantage of the Agave Virtual Machine over EVM-style
+bytecode interpretation, and a Reactor GUI audit log that records a structured execution
+trace for every completed swap.
 
 ---
 
-## AVM benchmark (`src/avm/benchmark.rs`)
+## Module Structure
 
-Runs 10 000 iterations of two simulated execution engines and reports the speedup ratio.
+```
+src/avm/
+  mod.rs        run_benchmark(); audit_log() - public API
+  benchmark.rs  AVM JIT vs EVM, 10 000 iterations; logs ns/op and speedup
+  reactor.rs    emit_audit_log() - 3-phase structured trace at INFO level
+```
 
-| Engine | Simulation method | Typical result |
-|---|---|---|
-| AVM (Agave JIT) | `#[inline(always)]`, stack-only arithmetic, zero heap | ~1–3 ns/op |
-| EVM (bytecode) | `#[inline(never)]`, heap `Vec` allocated per call | ~10–30 ns/op |
+---
 
-Typical speedup: **8–12x** in favour of AVM.
+## AVM vs EVM Benchmark (`src/avm/benchmark.rs`)
 
-### How it works
+### Purpose
 
-**`avm_execute_simulated()`** - AVM simulation
-- `#[inline(always)]`: compiler inlines and aggressively optimises.
-- 100 iterations of `wrapping_add` + `wrapping_mul` on stack-local `u64`.
-- Zero heap allocations.
+Demonstrates the throughput advantage of the Agave (Solana) Virtual Machine's
+JIT-compiled execution model over a naive EVM-style bytecode interpreter. The benchmark
+is synthetic but uses realistic modelling choices: the AVM path uses stack-local
+arithmetic with no heap allocation; the EVM path allocates a `Vec` on every iteration to
+model the cost of fetching and decoding bytecode.
 
-**`evm_execute_simulated()`** - EVM simulation
-- `#[inline(never)]`: prevents inlining; models interpreter dispatch overhead.
-- `vec![1u64, 2, 3, 4, 5]` allocates on the heap every call, modelling bytecode fetch cost.
-
-> This is a synthetic benchmark. Real-world numbers depend on instruction mix and hardware.
-> Run with `--release` - debug builds disable most optimisations and will not reflect real speedups.
-
-### API
+### How It Works
 
 ```rust
-pub fn run_benchmark() -> Result<()>   // src/avm/mod.rs
-pub fn run() -> anyhow::Result<()>     // src/avm/benchmark.rs
+// AVM: JIT-compiled, zero heap allocation per iteration
+let t0 = Instant::now();
+for _ in 0..10_000 {
+    let _ = avm_execute_simulated();  // #[inline(always)], stack arithmetic
+}
+let avm_ns = t0.elapsed().as_nanos() / 10_000;
+
+// EVM: bytecode interpretation with per-iteration heap allocation
+let t1 = Instant::now();
+for _ in 0..10_000 {
+    let _ = evm_execute_simulated();  // #[inline(never)], Vec per call
+}
+let evm_ns = t1.elapsed().as_nanos() / 10_000;
+
+let speedup = evm_ns as f64 / avm_ns as f64;
 ```
 
-### Running
+### Engine Designs
 
-```text
-cargo run --example avm_demo --release
+| Engine | Function | Key attributes | Typical result |
+|---|---|---|---|
+| AVM (Agave JIT) | `avm_execute_simulated()` | `#[inline(always)]`, 100-iteration accumulator, stack-only, zero allocations | ~1–3 ns/op |
+| EVM (bytecode) | `evm_execute_simulated()` | `#[inline(never)]`, `Vec::new()` per call, 5-element bytecode op list | ~10–30 ns/op |
+
+### Expected Output
+
+```
+avm_ns_per_op=2 evm_ns_per_op=18 speedup_factor="9.0x"
+[AVM] Benchmark complete - AVM is 9.0x faster than EVM
 ```
 
-Sample output:
-```text
-[AVM] Starting AVM vs EVM execution benchmark
-[AVM] Benchmark complete - AVM is 9.3x faster than EVM
-      avm_ns_per_op=2  evm_ns_per_op=19  speedup_factor="9.3x"
+Exact numbers depend on hardware, CPU frequency scaling, and OS scheduler state.
+
+> **Important:** Always run with `--release` for meaningful timing. Debug builds disable
+> inlining and optimisations, making both paths artificially slow.
+
+### Public API
+
+```rust
+/// Run the 10 000-iteration AVM vs EVM benchmark.
+/// Currently infallible; returns Ok(()).
+pub fn run_benchmark() -> anyhow::Result<()>
 ```
 
 ---
 
-## Reactor GUI audit log (`src/avm/reactor.rs`)
+## Reactor GUI Audit Log (`src/avm/reactor.rs`)
 
-Emits a structured, three-phase execution trace for every completed swap in the style of
-the Reactor GUI deployed by Polar Bear Systems for smart contract deployments.
+### Purpose
 
-### Three-phase log structure
+Emits a structured, human-readable execution trace in the style of the Reactor GUI
+deployed by Polar Bear Systems for smart contract deployments. The log captures three
+sequential phases for every completed swap.
 
-```text
+### Three-Phase Trace Structure
+
+```
 [REACTOR GUI] ╔══════════════════════════════════════╗
 [REACTOR GUI] ║  Smart Contract Deployment Audit Log ║
 [REACTOR GUI] ╚══════════════════════════════════════╝
 [REACTOR GUI] Contract: SOR_Executor_v1
 [REACTOR GUI] Network:  Solana Devnet
+
 [REACTOR GUI] ─── STATE BEFORE ──────────────────────
 [REACTOR GUI] Balance:     1.000000 SOL
-[REACTOR GUI] Pool:        Orca AMM
-[REACTOR GUI] Price:       $143.4800 USDC/SOL
-[REACTOR GUI] Fee:         30 bps
+[REACTOR GUI] Pool:        Raydium AMM
+[REACTOR GUI] Price:       $143.5200 USDC/SOL
+[REACTOR GUI] Fee:         25 bps
+
 [REACTOR GUI] ─── EXECUTION ─────────────────────────
 [REACTOR GUI] Method:      swap(SOL, USDC, 1.0000)
 [REACTOR GUI] Gas est.:    5,000 compute units
 [REACTOR GUI] AVM:         JIT-compiled, 0-overhead execution
-[REACTOR GUI] Sig:         SIM_3fa8c1d2e5b07496
+[REACTOR GUI] Sig:         SIM_3f8a21c0b94d5e70
 [REACTOR GUI] Mode:        DRY RUN (simulation)
+
 [REACTOR GUI] ─── STATE AFTER ───────────────────────
-[REACTOR GUI] Balance:     1.000000 SOL  (143.4800 USDC received)
-[REACTOR GUI] Fee paid:    0.003000 SOL
+[REACTOR GUI] Balance:     1.000000 SOL  (143.5200 USDC received)
+[REACTOR GUI] Fee paid:    0.002500 SOL
 [REACTOR GUI] Status:      SUCCESS
+
 [REACTOR GUI] ╔══════════════════════════════════════╗
 [REACTOR GUI] ║  Audit log complete. Zero errors.    ║
 [REACTOR GUI] ╚══════════════════════════════════════╝
 ```
 
-### API
+### Data Sources
+
+| Field | Source |
+|---|---|
+| Pool, Price, Fee | `route.venue`, `route.effective_price`, `route.fee_bps` |
+| Method amount | `swap.input_amount` |
+| Signature | `swap.simulated_sig` |
+| Mode | `swap.is_dry_run` → "DRY RUN" / "LIVE" |
+| USDC received | `swap.output_amount` |
+| Fee paid | `swap.fee_paid` |
+
+### Public API
 
 ```rust
-pub fn audit_log(route: &Route, swap: &SwapResult) -> Result<()>      // avm/mod.rs
-pub fn emit_audit_log(route: &Route, swap: &SwapResult) -> Result<()>  // avm/reactor.rs
+/// Emit a full Reactor GUI audit log for one completed swap execution.
+/// Currently infallible; returns Ok(()).
+pub fn audit_log(route: &Route, swap: &SwapResult) -> anyhow::Result<()>
 ```
 
-In production, `emit_audit_log` would write to a persistent audit store (e.g. a Postgres
-time-series table) instead of the `tracing` subscriber.
+All output is emitted at `INFO` level via `tracing`. In production, `emit_audit_log`
+would also write to a persistent audit store (e.g. a Postgres time-series table).
 
 ---
 
-## Integration in the full pipeline
+## Module Public API (`src/avm/mod.rs`)
 
-```text
-// main.rs Mode::Full
-avm::audit_log(&route, &swap_result)?;
-
-// Mode::Reactor runs benchmark only
-avm::run_benchmark()?;
+```rust
+pub fn run_benchmark() -> anyhow::Result<()>
+pub fn audit_log(route: &Route, swap: &SwapResult) -> anyhow::Result<()>
 ```
+
+Both functions are thin wrappers that delegate to the submodules - they exist to provide
+a clean public surface without exposing the submodule internals.
 
 ---
 
-## Tests (`tests/test_avm_benchmark.rs`)
+## Tests
 
-| Test | Asserts |
-|---|---|
-| `test_benchmark_completes_without_error` | `run_benchmark()` returns `Ok(())` on all platforms |
+| Test file | Test | Asserts |
+|---|---|---|
+| `tests/test_avm_benchmark.rs` | `test_benchmark_completes_without_error` | `run_benchmark()` returns `Ok(())` |
 
-The test does not assert the numeric speedup ratio - that depends on hardware and scheduler.
+The test does not assert on the numeric speedup ratio because results vary by hardware.
+
+---
+
+## Running in Isolation
+
+```bash
+# Benchmark only (no API key needed; use --release for real timing)
+cargo run --release -- --mode reactor
+
+# Standalone example (SOR + Jupiter swap + Reactor audit log)
+cargo run --release --example jupiter_dry_run
+```

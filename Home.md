@@ -1,123 +1,71 @@
-# polar-bear-rig-hft - Project Wiki
+# polar-bear-rig-hft Wiki
 
-> **Polar Bear Systems** · Technology Lead · [Murtaza Ali Imtiaz](https://github.com/murtazaai) · July 2019 – present
-> Proprietary software - see [LICENSE](https://github.com/murtazaai/polar-bear-rig-hft/blob/main/LICENSE)
+**Optimal High-Frequency Trading Platform - Rig (Rust Inference Gateway / ARC)**
 
-[![Rust](https://img.shields.io/badge/rust-1.93.1+-orange)](https://www.rust-lang.org/)
-[![Edition](https://img.shields.io/badge/Edition-2024-blue)](https://doc.rust-lang.org/edition-guide/)
-[![rig-core](https://img.shields.io/badge/rig--core-0.37-purple)](https://rig.rs)
-[![Solana](https://img.shields.io/badge/Solana-Devnet%2FMainnet-9945FF)](https://solana.com)
-[![License: PBS](https://img.shields.io/badge/license-PBS-blue)](LICENSE-PBS)
+> **Polar Bear Systems** · Technology Lead: [Murtaza Ali Imtiaz](https://github.com/murtazaai) · July 2019 – Present
 
 ---
 
-## What is this project?
+## What is polar-bear-rig-hft?
 
-`polar-bear-rig-hft` is a production-grade **Rust HFT agent framework** built on
-[Rig (ARC)](https://rig.rs) - the high-performance Rust-native alternative to Python LLM
-frameworks. It combines LLM-driven agentic pipelines with on-chain DeFi execution on Solana,
-enabling **statefully supervised, multi-step agent workflows** with full **PEV loop governance**
-across the Agentic Web.
+A production-grade Rust platform that combines LLM-driven agentic decision-making
+with on-chain Solana DeFi execution. The platform compiles as both a **library** and a
+**binary** from a single crate, powered by
+[rig-core](https://crates.io/crates/rig-core) (Rig / ARC - the Rust Inference Gateway).
 
-**`ANTHROPIC_API_KEY` is optional.** When the key is absent (or `--skip-llm` is passed), every
-PEV phase runs an offline deterministic stub so all four subsystems can be exercised without
-any API account. SOR, SignerContext, and AVM always run without a key regardless.
+The full pipeline in one line:
 
-The repository is published under a restricted proprietary licence as an engineering portfolio
-evidence artifact for Polar Bear Systems.
-
----
-
-## Full pipeline
-
-```text
-CLI (--mode full)
-      │
-      ▼
-┌─────────────────────────────────────────────────────────────┐
-│  1. PEV LOOP                                                │
-│     Plan (Haiku) → Execute (Sonnet) → Verify (Haiku)       │
-│     Stub path active when skip_llm=true (no key needed)    │
-│     Retry up to 2× on verify score < 0.80                  │
-├─────────────────────────────────────────────────────────────┤
-│  2. SMART ORDER ROUTING                                     │
-│     Raydium ─┐                                              │
-│     Orca    ─┼─ tokio::join! → cost-adjusted ranking       │
-│     Serum   ─┘                                              │
-├─────────────────────────────────────────────────────────────┤
-│  3. ON-CHAIN EXECUTION                                      │
-│     SignerContext (task_local!) → Jupiter swap (dry-run)    │
-├─────────────────────────────────────────────────────────────┤
-│  4. AVM AUDIT LOG                                           │
-│     Reactor GUI  ·  AVM vs EVM benchmark                   │
-└─────────────────────────────────────────────────────────────┘
+```
+PEV Loop (Haiku plan → Sonnet execute → Haiku verify)
+  → SOR (Raydium | Orca | Serum, concurrent)
+  → Jupiter dry-run swap (SignerContext isolated)
+  → AVM audit log (Reactor GUI)
 ```
 
+All subsystems run offline without an `ANTHROPIC_API_KEY`. The PEV phases
+substitute deterministic stubs; every other subsystem is always live.
+
 ---
 
-## Wiki pages
+## Wiki Pages
 
 | Page | Contents |
 |---|---|
-| [Architecture](Architecture) | Layer diagram, module map, full data-flow, lib vs bin design |
-| [PEV Loop](PEV-Loop) | Plan → Execute → Verify phases, offline stub mode, types, retry logic, tests |
-| [Smart Order Routing](Smart-Order-Routing) | Cost metric, concurrent venue comparison, production upgrade |
-| [On-Chain Execution](On-Chain-Execution) | SignerContext isolation, Jupiter dry-run, security boundary |
-| [AVM and Reactor](AVM-and-Reactor) | JIT benchmark, Reactor GUI audit log |
-| [Configuration](Configuration) | Environment variables, CLI flags, tooling files |
-| [API Reference](API-Reference) | All public types, functions, and constants |
-| [Build and Test](Build-and-Test) | Prerequisites, build profiles, full test inventory |
-| [Examples](Examples) | Four standalone runnable examples |
-| [Bug Fixes and Build History](Bug-Fixes-and-Build-History) | All 18 fixes with root causes and diffs |
-| [Development Guide](Development-Guide) | Extending stubs, production checklist, code style |
+| [Architecture](Architecture) | System design, data-flow diagram, module map, key decisions |
+| [PEV Loop](PEV-Loop) | Plan → Execute → Verify; task types; model selection; retry logic; stubs |
+| [Smart Order Routing](Smart-Order-Routing) | Fan-out strategy; cost formula; venue table; Route struct; fallback |
+| [On-Chain Execution](On-Chain-Execution) | SignerContext; task-local keypair isolation; Jupiter simulation; SwapResult |
+| [AVM and Reactor](AVM-and-Reactor) | AVM vs EVM benchmark; Reactor GUI audit log; 3-phase trace |
+| [Configuration](Configuration) | Env vars; Config struct; CLI flags; offline stub mode; log level |
+| [Build and Test](Build-and-Test) | Prerequisites; build commands; full test inventory; lint; docs; examples |
+| [API Reference](API-Reference) | Public types, functions, and constants across all modules |
+| [Development Guide](Development-Guide) | Code style; adding venue adapters; CI pipeline; Zed IDE setup |
+| [Examples](Examples) | Four standalone example binaries with expected output |
+| [Bug Fixes and Build History](Bug-Fixes-and-Build-History) | All 18 bug fixes with root-cause analysis |
 
 ---
 
-## Quick start
+## Quick Navigation
 
-```bash
-# Prerequisites: Rust stable (rustup.rs)
-git clone https://github.com/murtazaai/polar-bear-rig-hft
-cd polar-bear-rig-hft
-cp .env.example .env
+**I want to…**
 
-# Optional: add a real key for live LLM execution
-# ANTHROPIC_API_KEY=sk-ant-...
+- **Run immediately** → [Build and Test § Quick Start](Build-and-Test#quick-start)
+- **Understand the architecture** → [Architecture](Architecture)
+- **Know which models are used and why** → [PEV Loop § Model Selection](PEV-Loop#model-selection)
+- **See the SOR cost formula** → [Smart Order Routing § Cost Formula](Smart-Order-Routing#cost-formula)
+- **Understand SignerContext** → [On-Chain Execution § SignerContext](On-Chain-Execution#signercontext)
+- **Set environment variables** → [Configuration § Environment Variables](Configuration#environment-variables)
+- **Run tests without an API key** → [Build and Test § Offline Stub Mode](Build-and-Test#offline-stub-mode)
+- **Configure Zed IDE** → [Development Guide § Zed IDE](Development-Guide#zed-ide-configuration)
+- **See all public API** → [API Reference](API-Reference)
+- **Understand a build error** → [Bug Fixes and Build History](Bug-Fixes-and-Build-History)
 
-# Build
-cargo build --release
+---
 
-# Run full pipeline - offline stub mode (no API key needed)
-cargo run --release -- --mode full --skip-llm
+## Repository
 
-# Run full pipeline - live LLM mode (requires ANTHROPIC_API_KEY)
-cargo run --release -- --mode full --pair SOL/USDC --amount 1.0
-
-# Run individual subsystems (never need an API key)
-cargo run --release -- --mode sor
-cargo run --release -- --mode signer
-cargo run --release -- --mode reactor
-
-# Tests (no API key needed)
-cargo test
-cargo clippy -- -D warnings
+```
+https://github.com/murtazaai/polar-bear-rig-hft
 ```
 
----
-
-## Tech stack
-
-| Layer | Technology |
-|---|---|
-| AI agent framework | `rig-core ^0.36` |
-| Plan / Verify model | `claude-haiku-4-5` (low cost) |
-| Execute model | `claude-sonnet-4-6` (high capability) |
-| Async runtime | `tokio ^1` |
-| Blockchain | Solana devnet · `solana-sdk ^3` |
-| Cryptography | `ed25519-dalek ^2` · `k256 ^0.13` |
-| HTTP / TLS | `reqwest ^0.13` with `rustls` |
-| CLI | `clap ^4` |
-| Logging | `tracing` + `tracing-subscriber` |
-| Serialisation | `serde` + `serde_json` |
-| Error handling | `anyhow ^1` · `thiserror ^2` |
-| Rust edition | **2024** · MSRV **1.93.1** |
+**MSRV:** Rust 1.93.1 · **Edition:** 2024 · **rig-core:** ^0.36 · **License:** PBS (Proprietary)

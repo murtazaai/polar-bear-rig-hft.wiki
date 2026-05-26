@@ -1,149 +1,196 @@
 # On-Chain Execution
 
-The on-chain layer handles keypair management and swap execution behind a strong security
-boundary: every on-chain operation is scoped to exactly one Tokio task via
-`tokio::task_local!`, preventing keypair leakage between concurrent trades.
+The `onchain` module handles secure Solana transaction signing and Jupiter swap execution.
+It implements the `rig-onchain-kit` security pattern using `tokio::task_local!` for
+keypair isolation, and provides a fully-functional Jupiter swap simulator for dry-run
+mode.
 
 ---
 
-## SignerContext - security boundary
+## Module Structure
 
-### The problem
+```
+src/onchain/
+  mod.rs       execute_swap(); demo_signer() - public API
+  signer.rs    LocalSolanaSigner; with_signer(); CURRENT_SIGNER (task_local!)
+  jupiter.rs   simulate_swap(); SwapResult
+  balance.rs   Stub - future sol_balance / token_balance helpers
+  types.rs     Stub - future Lamports, TokenAmount, TxStatus newtypes
+```
 
-In an async runtime multiple trades can be in-flight simultaneously. A global or thread-local
-keypair allows one task's signing credential to bleed into another task's signing operation - a critical security flaw in HFT.
+---
 
-### The solution: `tokio::task_local!`
+## SignerContext (`src/onchain/signer.rs`)
+
+### Why task-local storage?
+
+In a high-throughput async system, multiple trades can be in-flight simultaneously.
+Using a global or thread-local signer would risk one task's keypair leaking into another
+task's signing operation. `tokio::task_local!` gives each spawned task its own isolated
+slot with **no locking overhead**.
+
+### Implementation
 
 ```rust
-// src/onchain/signer.rs
-//
-// Regular '//' comment - NOT '///' or '/** */'.
-// rustdoc cannot attach outer doc attributes to macro invocation sites.
-// Using '///' here triggers the `unused_doc_comments` lint.
 tokio::task_local! {
     static CURRENT_SIGNER: Arc<dyn Signer + Send + Sync>;
 }
 ```
 
-Each Tokio task gets its own isolated `CURRENT_SIGNER` slot at zero locking overhead.
-The slot is populated by `with_signer()` and cleared automatically on scope exit.
+`CURRENT_SIGNER` is a task-local slot - it holds a different `Arc<dyn Signer>` value for
+each Tokio task. Values never cross task boundaries.
 
-### `with_signer`
+> **Caution:** The macro site uses `//` (line comment) not `///` (doc comment).
+> `rustdoc` cannot attach outer doc attributes to macro invocation sites, so `///`
+> triggers the `unused_doc_comments` lint. This is a known Rust gotcha at
+> `task_local!` call sites.
+
+### `LocalSolanaSigner`
+
+```rust
+pub struct LocalSolanaSigner {
+    keypair: Keypair,
+}
+
+impl LocalSolanaSigner {
+    /// Construct from process environment.
+    pub fn from_env() -> Self { ... }
+    pub fn pubkey(&self) -> Pubkey { ... }
+}
+```
+
+In the current demo, `from_env()` generates a fresh random `Keypair::new()` regardless
+of whether `SOLANA_PRIVATE_KEY` is set. The variable is acknowledged but not yet decoded.
+
+**Production upgrade:** Replace `Keypair::new()` with:
+```rust
+Keypair::from_base58_string(&std::env::var("SOLANA_PRIVATE_KEY")?)
+```
+
+### `with_signer()`
 
 ```rust
 pub async fn with_signer<F, Fut, T>(signer: LocalSolanaSigner, f: F) -> Result<T>
-where F: FnOnce() -> Fut, Fut: Future<Output = Result<T>>
+where
+    F: FnOnce() -> Fut,
+    Fut: Future<Output = Result<T>>,
 ```
 
-All on-chain operations must be wrapped here:
+Installs `signer` into `CURRENT_SIGNER` for the duration of the async closure `f`. The
+signer is automatically removed when the scope exits and cannot outlive the operation.
 
 ```rust
-signer::with_signer(signer, || async {
-    jupiter::simulate_swap(&route, 1.0, dry_run).await
-})
-.await
+let signer = LocalSolanaSigner::from_env();
+let result = with_signer(signer, || async {
+    // CURRENT_SIGNER is only visible inside this block
+    Ok::<_, anyhow::Error>("swap executed")
+}).await?;
 ```
 
-This mirrors the `rig-onchain-kit` `SignerContext` pattern.
+### Isolation Demo
 
----
+`demo_signer(cfg)` spawns three concurrent Tokio tasks. Each task:
+1. Calls `LocalSolanaSigner::from_env()` - a fresh random keypair per task.
+2. Wraps execution in `with_signer(...)`.
+3. Logs its own public key.
 
-## `LocalSolanaSigner`
+Because `CURRENT_SIGNER` is task-local, no pubkey leaks between tasks even though
+all three overlap in time on the same thread pool.
 
-```rust
-pub struct LocalSolanaSigner { keypair: Keypair }
-
-impl LocalSolanaSigner {
-    pub fn from_env() -> Self      // generates random keypair in demo
-    pub fn pubkey(&self) -> Pubkey
-}
 ```
-
-**Production TODO:** replace `Keypair::new()` with `Keypair::from_base58_string(&key)`.
-Load the key from a secrets manager, not an env var.
-
----
-
-## Jupiter swap simulation (`src/onchain/jupiter.rs`)
-
-### `SwapResult`
-
-```rust
-pub struct SwapResult {
-    pub simulated_sig: String,   // "SIM_<16-hex>" in dry-run mode
-    pub input_amount: f64,
-    pub output_amount: f64,
-    pub fee_paid: f64,
-    pub is_dry_run: bool,
-}
-```
-
-### `simulate_swap`
-
-```rust
-pub async fn simulate_swap(route: &Route, amount: f64, dry_run: bool) -> Result<SwapResult>
-```
-
-Dry-run arithmetic (no RPC call):
-```text
-output_amount = amount x route.effective_price
-fee_paid      = amount x route.fee_bps / 10_000
-simulated_sig = "SIM_" + random 16-char hex string
-```
-
-Live mode returns `Err` in this demo - the production path delegates to
-`rig_onchain_kit::tools::JupiterSwap`.
-
----
-
-## `execute_swap` entry point
-
-```rust
-// src/onchain/mod.rs
-pub async fn execute_swap(cfg: &Config, route: &Route, live: bool) -> Result<SwapResult>
-```
-
-1. `LocalSolanaSigner::from_env()` - creates keypair
-2. Logs the signer's public key
-3. Inverts `live` -> `dry_run` (logical complements)
-4. Wraps Jupiter call in `with_signer()` for task-local isolation
-
----
-
-## Demo: isolation across 3 concurrent tasks
-
-```text
-cargo run --example signer_demo
-```
-
-```text
-[SIGNER] Demonstrating SignerContext thread-local isolation
-[SIGNER] Task running in isolated context  task=0  pubkey=7xKX...
-[SIGNER] Task running in isolated context  task=1  pubkey=3mQP...
-[SIGNER] Task running in isolated context  task=2  pubkey=9nFR...
+[SIGNER] Task 0 pubkey: 7xKqR...
+[SIGNER] Task 1 pubkey: 4mHjT...
+[SIGNER] Task 2 pubkey: 9pLsW...
 [SIGNER] All tasks complete. SignerContext isolation verified.
 ```
 
 ---
 
-## Production upgrade path
+## Jupiter Swap Simulation (`src/onchain/jupiter.rs`)
 
-| Demo component | Production replacement |
-|---|---|
-| `LocalSolanaSigner` + `task_local!` | `rig_onchain_kit::signer::SignerContext` |
-| `jupiter::simulate_swap` | `rig_onchain_kit::tools::JupiterSwap` |
+### `simulate_swap()`
 
-Enable in `Cargo.toml` when published:
-```toml
-rig-onchain-kit = { version = "0.1", features = ["full"] }
+```rust
+pub async fn simulate_swap(route: &Route, amount: f64, dry_run: bool) -> Result<SwapResult>
+```
+
+In dry-run mode (the platform default) this function is **purely computational** - no
+RPC call is made, no transaction is constructed, and no key is used.
+
+**Computation:**
+
+```
+output_amount = amount × route.effective_price
+fee_paid      = amount × (route.fee_bps / 10_000)
+simulated_sig = "SIM_" + format!("{:016x}", rand::random::<u64>())
+```
+
+**Example** for 1 SOL at Raydium (143.52 USDC/SOL, 25 bps):
+
+```
+output_amount = 1.0 × 143.52     = 143.520000 USDC
+fee_paid      = 1.0 × (25/10000) = 0.002500 SOL
+simulated_sig = "SIM_3f8a21c0b94d5e70"
+```
+
+**Live mode:** Passing `dry_run = false` currently returns `Err`. Production wiring
+via `rig-onchain-kit::tools::JupiterSwap` is in progress.
+
+### `SwapResult`
+
+```rust
+pub struct SwapResult {
+    pub simulated_sig: String,   // "SIM_<16-hex>" in dry-run
+    pub input_amount:  f64,      // base token sent in
+    pub output_amount: f64,      // quote token received
+    pub fee_paid:      f64,      // absolute fee in input token
+    pub is_dry_run:    bool,     // always true in demo
+}
+```
+
+---
+
+## Public Module API (`src/onchain/mod.rs`)
+
+```rust
+/// Full on-chain swap execution (dry-run by default).
+pub async fn execute_swap(cfg: &Config, route: &Route, live: bool) -> Result<SwapResult>
+
+/// Three-task SignerContext isolation demonstration.
+pub async fn demo_signer(cfg: &Config) -> Result<()>
+```
+
+`execute_swap` wraps `simulate_swap` inside a `with_signer` scope:
+
+```rust
+let signer = LocalSolanaSigner::from_env();
+with_signer(signer, || async {
+    jupiter::simulate_swap(route, amount, !live).await
+}).await
 ```
 
 ---
 
 ## Tests (`tests/test_signer_context.rs`)
 
-| Test | Asserts |
+| Test | What it asserts |
 |---|---|
-| `test_signer_context_isolation` | 2 concurrent tasks; independent signers; no error |
-| `test_jupiter_dry_run_returns_simulated_sig` | `is_dry_run == true`, sig starts with `SIM_`, `output_amount > 0` |
+| `test_signer_context_isolation` | Two concurrent tasks complete independently; no error; no shared state |
+| `test_jupiter_dry_run_returns_simulated_sig` | `is_dry_run = true`; `simulated_sig` starts with `"SIM_"`; `output_amount > 0` |
+
+Both tests are deterministic and pass without an API key or Solana RPC connection.
+
+---
+
+## Production Upgrade Path
+
+The `onchain` module is designed as a **production-ready interface** with a demo
+implementation. To upgrade to live on-chain execution:
+
+1. Replace `LocalSolanaSigner::from_env()` with `rig-onchain-kit`'s
+   `SignerContext` once `rig-onchain-kit` is published to crates.io.
+2. In `jupiter.rs`, replace the dry-run computation with
+   `rig_onchain_kit::tools::JupiterSwap` - a real Jupiter Aggregator V6 call.
+3. Set `DRY_RUN=false` in `.env` and pass `--live` to the binary.
+4. Move `SOLANA_PRIVATE_KEY` to a secrets manager and decode it with
+   `Keypair::from_base58_string(&key)`.
