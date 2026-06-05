@@ -82,7 +82,7 @@ pub fn run_benchmark() -> anyhow::Result<()>
 ### Purpose
 
 Emits a structured, human-readable execution trace in the style of the Reactor GUI
-deployed by Polar Bear Systems for smart contract deployments. The log captures three
+deployed by Polar Bear (🍨) for smart contract deployments. The log captures three
 sequential phases for every completed swap.
 
 ### Three-Phase Trace Structure

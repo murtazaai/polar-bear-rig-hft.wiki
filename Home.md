@@ -2,7 +2,7 @@
 
 **Optimal High-Frequency Trading Platform - Rig (Rust Inference Gateway / ARC)**
 
-> **Polar Bear Systems** · Technology Lead: [Murtaza Ali Imtiaz](https://github.com/murtazaai) · July 2019 – Present
+> **Polar Bear (🍨)** · Technology Lead: [Murtaza Ali Imtiaz](https://github.com/murtazaai) · July 2019 – Present
 
 ---
 
