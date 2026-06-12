@@ -57,6 +57,7 @@ substitute deterministic stubs; every other subsystem is always live.
 - **Set environment variables** → [Configuration § Environment Variables](Configuration#environment-variables)
 - **Run tests without an API key** → [Build and Test § Offline Stub Mode](Build-and-Test#offline-stub-mode)
 - **Configure Zed IDE** → [Development Guide § Zed IDE](Development-Guide#zed-ide-configuration)
+- **Run coverage locally** → [Build and Test § Coverage](Build-and-Test#coverage-cargo-llvm-cov)
 - **See all public API** → [API Reference](API-Reference)
 - **Understand a build error** → [Bug Fixes and Build History](Bug-Fixes-and-Build-History)
 
@@ -68,4 +69,4 @@ substitute deterministic stubs; every other subsystem is always live.
 https://github.com/murtazaai/polar-bear-rig-hft
 ```
 
-**MSRV:** Rust 1.93.1 · **Edition:** 2024 · **rig-core:** ^0.36 · **License:** PBS (Proprietary)
+**MSRV:** Rust 1.93.1 · **Edition:** 2024 · **rig-core:** ^0.36 · **License:** PBS (Proprietary) · **CI:** [![CI](https://github.com/murtazaai/polar-bear-rig-hft/actions/workflows/ci.yml/badge.svg)](https://github.com/murtazaai/polar-bear-rig-hft/actions/workflows/ci.yml)

@@ -183,8 +183,8 @@ RUST_LOG=info cargo run --release -- --mode full --skip-llm
 
 | File | Purpose |
 |---|---|
-| `rustfmt.toml` | 100-col width, Rust 2024 edition, crate-level import grouping (`imports_granularity = "Crate"`, `group_imports = "StdExternalCrate"`) |
+| `rustfmt.toml` | 100-col width, Rust 2024 edition, crate-level import grouping; `unstable_features = true` (nightly-only options; run `cargo +nightly fmt`) |
 | `.clippy.toml` | MSRV 1.93.1, `cognitive-complexity-threshold = 30`, `too-many-arguments-threshold = 10`, `avoid-breaking-exported-api = true` |
 | `.zed/settings.json` | rust-analyzer configured to match `rustfmt.toml` and `.clippy.toml`; format-on-save; import grouping; inlay hints |
-| `.zed/tasks.json` | 29 Zed tasks: build, test, lint, fmt, doc, run (all modes + examples), CI simulation |
-| `.zed/debug.json` | 15 CodeLLDB debug configurations: all binary modes (dev + release), all 4 test files, tooling checks |
+| `.zed/tasks.json` | 36 Zed tasks: build, test, lint, fmt (`+nightly`), coverage (7 tasks), doc, run (all modes + examples), CI simulation |
+| `.zed/debug.json` | 19 CodeLLDB debug configurations: all binary modes (dev + release), all 4 test files, 4 coverage entries, tooling checks |

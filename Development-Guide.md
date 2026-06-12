@@ -7,8 +7,10 @@
 | Tool | Version | Install |
 |---|---|---|
 | Rust stable | ≥ 1.93.1 (MSRV) | `rustup update stable` |
-| `rustfmt` | bundled | `rustup component add rustfmt` |
-| `clippy` | bundled | `rustup component add clippy` |
+| Rust nightly | any recent | `rustup toolchain install nightly --component rustfmt` |
+| `clippy` | bundled with stable | `rustup component add clippy` |
+| `llvm-tools-preview` | bundled with stable | `rustup component add llvm-tools-preview` |
+| `cargo-llvm-cov` | latest | `cargo install cargo-llvm-cov --locked` |
 
 ---
 
@@ -30,10 +32,11 @@ cp .env.example .env
 | Edition | Rust 2024 | `Cargo.toml` |
 | Max line width | 100 columns | `rustfmt.toml: max_width = 100` |
 | Indentation | 4 spaces, no hard tabs | `rustfmt.toml` |
-| Import grouping | Crate-level (`use rig::{…}`) | `rustfmt.toml: imports_granularity = "Crate"` |
-| Import order | std → external → crate | `rustfmt.toml: group_imports = "StdExternalCrate"` |
-| Trailing commas | Vertical (on multi-line) | `rustfmt.toml: trailing_comma = "Vertical"` |
+| Import grouping | Crate-level (`use rig::{…}`) | `rustfmt.toml: imports_granularity = "Crate"` (nightly) |
+| Import order | std → external → crate | `rustfmt.toml: group_imports = "StdExternalCrate"` (nightly) |
+| Trailing commas | Vertical (on multi-line) | `rustfmt.toml: trailing_comma = "Vertical"` (nightly) |
 | Newlines | Unix (`\n`) | `rustfmt.toml: newline_style = "Unix"` |
+| Format command | `cargo +nightly fmt --all` | `rustfmt.toml: unstable_features = true` requires nightly |
 | Error propagation | `anyhow::Result<T>` + `?` | Convention; no `unwrap()` in library code |
 | Doc comments | `//!` for module root; `///` for items | rustdoc convention |
 | Macro sites | `//` not `///` | `rustdoc` cannot attach to macro invocation sites |
@@ -103,19 +106,33 @@ use rig::{
 
 ## CI Pipeline
 
-`.github/workflows/ci.yml` runs on every push and pull request to `main`:
+`.github/workflows/ci.yml` runs on every push and pull request to `main`.
+Two parallel jobs:
+
+### `fmt` job — nightly rustfmt
+
+`rustfmt.toml` uses `unstable_features = true` with nightly-only options. The format
+check runs in its own isolated job under `dtolnay/rust-toolchain@nightly` so the
+nightly toolchain never affects the matrix job.
+
+| Step | Command |
+|---|---|
+| Format check | `cargo fmt --all -- --check` (nightly) |
+
+### `ci` job — stable + MSRV matrix
 
 | Step | Command | What it enforces |
 |---|---|---|
-| 1 | `cargo fmt --all -- --check` | Code style (rustfmt.toml) |
-| 2 | `cargo clippy --all-targets -- -D warnings` | Zero lint warnings (.clippy.toml) |
-| 3 | `cargo build --release` | Release binary compiles |
-| 4 | `SKIP_LLM=1 cargo test --workspace` | All deterministic tests pass |
-| 5 | `RUSTDOCFLAGS="--cfg docsrs -D warnings" cargo doc` | Docs compile without warnings |
-| 6 | MSRV check against Rust 1.93.1 | Minimum toolchain support |
+| 1 | `cargo clippy --all-targets -- -D warnings` | Zero lint warnings (stable only) |
+| 2 | `cargo build --release` | Release binary compiles |
+| 3 | `SKIP_LLM=1 cargo test --workspace` | All deterministic tests pass |
+| 4 | `cargo llvm-cov --workspace --lcov …` | Coverage + `lcov.info` (stable only) |
+| 5 | Upload `coverage-html/` artifact | HTML report retained 30 days |
+| 6 | `RUSTDOCFLAGS="--cfg docsrs -D warnings" cargo doc` | Docs compile without warnings (stable only) |
+| MSRV | full build + test on `1.93.1` | Minimum toolchain enforced |
 
 Live provider tests (`#[ignore]`) are not run in CI because they require
-`ANTHROPIC_API_KEY`.
+`ANTHROPIC_API_KEY`. `target/` is not cached (too large; caused timeouts).
 
 ---
 
@@ -137,23 +154,25 @@ Wires rust-analyzer precisely to the project's tooling:
 - `procMacro.enable: true` - required for `tokio::main`, `clap` derive, `thiserror`, `mockall`
 - Full inlay hints, semantic highlighting, hover actions, and code lenses
 
-### `.zed/tasks.json` - 29 tasks
+### `.zed/tasks.json` - 36 tasks
 
 | Tag | Tasks |
 |---|---|
 | `build` | dev, release (RUSTFLAGS=native), check (all targets), clean |
 | `test` | all (8-thread + nocapture variants), lib-only, 4 per-file tests, live providers |
 | `lint` | clippy -D warnings, clippy --fix |
-| `fmt` | apply, CI check-only |
+| `fmt` | apply (`cargo +nightly fmt`), CI check-only |
 | `doc` | open with private items, CI gate |
 | `run` | all 5 binary modes (offline + live variants), all 4 examples |
-| `ci` | one-shot local simulation of the full CI pipeline |
+| `coverage` | install toolchain, workspace (lcov + HTML), summary, lcov only, open HTML, lib only, clean profraw |
+| `ci` | one-shot local simulation of the full CI pipeline (includes coverage step) |
 
-### `.zed/debug.json` - 15 CodeLLDB configurations
+### `.zed/debug.json` - 19 CodeLLDB configurations
 
 - **Main binary** (dev): all 5 modes with correct `args`, `env`, and `cwd`
 - **Main binary** (release): `--skip-llm` + `DRY_RUN=true`
 - **Integration tests**: `--no-run` build + glob program path for all 4 test files
+- **Coverage**: workspace (lcov + HTML), summary, open HTML report, clean profraw artefacts
 - **Tooling**: type-check, clippy, doc CI gate, cargo clean
 
 #### Schema notes for debug.json

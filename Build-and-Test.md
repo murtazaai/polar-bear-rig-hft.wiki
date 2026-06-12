@@ -6,10 +6,17 @@
 
 | Requirement | Version | Install |
 |---|---|---|
-| Rust stable toolchain | ≥ 1.93.1 (MSRV) | `rustup update stable` |
-| `rustfmt` | bundled with toolchain | `rustup component add rustfmt` |
-| `clippy` | bundled with toolchain | `rustup component add clippy` |
+| Rust stable | ≥ 1.93.1 (MSRV) | `rustup update stable` |
+| Rust nightly | any recent | `rustup toolchain install nightly --component rustfmt` |
+| `clippy` | bundled with stable | `rustup component add clippy` |
+| `llvm-tools-preview` | bundled with stable | `rustup component add llvm-tools-preview` |
+| `cargo-llvm-cov` | latest | `cargo install cargo-llvm-cov --locked` |
 | `ANTHROPIC_API_KEY` | - | Optional. Absent → offline stub mode. Required only for `#[ignore]` live tests. |
+
+> **Note on nightly rustfmt:** `rustfmt.toml` uses nightly-only options
+> (`imports_granularity`, `group_imports`, `wrap_comments`, etc.) gated by
+> `unstable_features = true`. Run `cargo +nightly fmt` locally; the CI `fmt`
+> job handles this automatically.
 
 ---
 
@@ -154,11 +161,11 @@ rate limits.
 ## Lint and Format
 
 ```bash
-# Apply formatting (rustfmt.toml is picked up automatically)
-cargo fmt --all
+# Apply formatting (nightly required for rustfmt.toml unstable options)
+cargo +nightly fmt --all
 
-# CI format check - exits non-zero if any file needs formatting
-cargo fmt --all -- --check
+# CI-style format check
+cargo +nightly fmt --all -- --check
 
 # Lint in CI mode - zero warnings allowed
 cargo clippy --all-targets -- -D warnings
@@ -166,6 +173,29 @@ cargo clippy --all-targets -- -D warnings
 # Auto-fix machine-applicable suggestions
 cargo clippy --all-targets --fix --allow-dirty -- -D warnings
 ```
+
+---
+
+## Coverage (cargo-llvm-cov)
+
+```bash
+# Full workspace: lcov.info + coverage-html/
+SKIP_LLM=1 cargo llvm-cov --workspace \
+  --lcov --output-path lcov.info \
+  --ignore-filename-regex 'tests/'
+SKIP_LLM=1 cargo llvm-cov report --html --output-dir coverage-html
+open coverage-html/index.html
+
+# Quick terminal summary (no files written)
+SKIP_LLM=1 cargo llvm-cov --workspace --summary-only
+
+# Clean stale instrumentation artefacts after a cancelled run
+cargo llvm-cov clean --workspace
+```
+
+> All Zed coverage tasks (`§ COVERAGE` in `.zed/tasks.json`) are
+> self-bootstrapping — they install `cargo-llvm-cov` and `llvm-tools-preview`
+> automatically on first run.
 
 ---
 
@@ -218,14 +248,28 @@ cargo run --release --example jupiter_dry_run  # Jupiter swap + Reactor audit lo
 
 Runs on every push and pull request to `main`:
 
+The pipeline has two parallel jobs:
+
+**`fmt` job** — nightly rustfmt (runs independently):
+
+| Step | Command |
+|---|---|
+| Format check | `cargo fmt --all -- --check` (nightly rustfmt) |
+
+**`ci` job** — stable + MSRV matrix (`stable`, `1.93.1`):
+
 | Step | Command | Enforces |
 |---|---|---|
-| 1 | `cargo fmt --all -- --check` | Code style per `rustfmt.toml` |
-| 2 | `cargo clippy --all-targets -- -D warnings` | Zero lint warnings per `.clippy.toml` |
-| 3 | `cargo build --release` | Release binary compiles |
-| 4 | `SKIP_LLM=1 cargo test --workspace` | All deterministic tests pass |
-| 5 | `RUSTDOCFLAGS="--cfg docsrs -D warnings" cargo doc` | Docs compile without warnings |
-| 6 | MSRV check | Compiles on Rust 1.93.1 |
+| 1 | `cargo clippy --all-targets -- -D warnings` | Zero lint warnings (stable only) |
+| 2 | `cargo build --release` | Release binary compiles |
+| 3 | `SKIP_LLM=1 cargo test --workspace` | All deterministic tests pass |
+| 4 | `cargo llvm-cov --workspace --lcov …` | Coverage report + `lcov.info` (stable only) |
+| 5 | Upload `coverage-html/` artifact | HTML report retained 30 days |
+| 6 | `RUSTDOCFLAGS="--cfg docsrs -D warnings" cargo doc` | Docs compile without warnings (stable only) |
+| MSRV | full build + test | Compiles on Rust 1.93.1 |
+
+> `target/` is **not** cached — at ~3 GB it caused step-timeout cancellations.
+> The registry cache (~100 MB) is sufficient.
 
 ---
 
